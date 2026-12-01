@@ -69,77 +69,106 @@ function getVariedChordShape(rootNote, qual, altPos) {
   if (useE && SHAPES_E[qual]) return SHAPES_E[qual];
   return SHAPES_A[qual] || SHAPES_A[''];
 }
-window.onerror = function(msg, url, line) { alert("Erreur app.js ligne " + line + " : " + msg); };
-var LOCKS = { inst: false, lvl: false, key: false, style: false };
-var curItem = null, curProgRoots = new Array("C","G","A","F"), favs = new Array();
-var lastProgState = null, progBpm = 90, exoBpm = 85;
-try { favs = JSON.parse(localStorage.getItem("glab_f") || "[]"); } catch(e) {}
-function pickRandom(arr) { return arr.slice(Math.floor(Math.random() * arr.length)).shift(); }
-function goTab(id, el) {
-  var p = document.getElementsByClassName("panel");
-  for (var i = 0; i < p.length; i++) p.item(i).className = "panel";
-  document.getElementById("p-" + id).className = "panel active";
-  var b = document.getElementsByClassName("nav-btn");
-  for (var j = 0; j < b.length; j++) b.item(j).className = "nav-btn";
-  if (!aMode) { bpm = (id === 'exo') ? exoBpm : progBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; }
-  if (el) el.className = "nav-btn active";
-}
-function toggleLock(part) {
-  LOCKS[part] = !LOCKS[part];
-  var btn = document.getElementById('lock-' + part);
-  if (btn) { btn.textContent = LOCKS[part] ? '🔒' : '🔓'; btn.className = LOCKS[part] ? 'lock-btn locked' : 'lock-btn'; }
-}
-function updateGuitarTip() {
-  var inst = document.getElementById('instSelect').value, box = document.getElementById('guitarTipBox');
-  if (box && GUITARS[inst]) box.textContent = '🎸 ' + GUITARS[inst].tip;
-}
-function norm(n) { return n.replace("Bb","A#").replace("Ab","G#").replace("Eb","D#").replace("Db","C#").replace("Gb","F#"); }
-function anatomy(name) {
-  var r = name.match(/^[A-G][#b]?/).toString();
-  var min = (name.indexOf("m") !== -1 && name.indexOf("maj") === -1);
-  var idx = NOTES.indexOf(norm(r)); if (idx < 0) idx = 0;
-  return {R:r, T:NOTES.slice((idx+(min?3:4))%12).shift(), Q:NOTES.slice((idx+7)%12).shift(), S:NOTES.slice((idx+(name.indexOf("maj")!==-1?11:10))%12).shift()};
-}
-function getVariedChordShape(rootNote, qual, altPos) {
-  var rIdx = NOTES.indexOf(norm(rootNote)); if (rIdx < 0) rIdx = 0;
-  var rE = (rIdx - 4 + 12) % 12, rA = (rIdx - 9 + 12) % 12, rD = (rIdx - 2 + 12) % 12;
-  var a = rA || 12, e = rE || 12, d = rD || 12;
-  var SHAPES_A = {
-    '':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+a, 'm':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+a,
-    '5':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-x-x', '6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+(a+2),
-    'm6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+(a+2), '6/9':'x-'+a+'-'+(a-1)+'-'+(a-1)+'-'+a+'-'+a,
-    'm6/9':'x-'+a+'-'+(a-2)+'-'+(a-1)+'-'+a+'-'+a, 'maj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+a,
-    'm7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+1)+'-'+a, '7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+2)+'-'+a,
-    'mMaj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+1)+'-'+a, 'maj9':'x-'+a+'-'+(a-1)+'-'+(a+1)+'-'+a+'-x',
-    'm9':'x-'+a+'-'+(a-2)+'-'+a+'-'+a+'-x', '9':'x-'+a+'-'+(a-1)+'-'+a+'-'+a+'-x',
-    '7#9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-x',
-    '7#5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-2)+'-x',
-    '7#11':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+2)+'-'+(a+2), 'maj7#11':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+(a+2),
-    '11':'x-'+a+'-'+a+'-'+a+'-'+a+'-'+a, 'm11':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+a,
-    '13':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+2)+'-x', '13b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-'+(a+2),
-    'm13':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+(a+2), 'sus2':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+a+'-'+a,
-    'sus4':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+3)+'-'+a, '7sus4':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+3)+'-'+a,
-    'add9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+2)+'-'+a, 'madd9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+1)+'-'+a,
-    'm7b5':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+1)+'-x', 'dim':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x',
-    'dim7':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x', 'aug':'x-'+a+'-'+(a+3)+'-'+(a+2)+'-'+(a+2)+'-x',
-    'maj7#5':'x-'+a+'-'+(a+3)+'-'+(a+1)+'-'+(a+2)+'-x'
-  };
-  var SHAPES_E = {
-    '':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+1)+'-'+e+'-'+e, 'm':e+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e+'-'+e,
-    '5':e+'-'+(e+2)+'-'+(e+2)+'-x-x-x', 'maj7':e+'-x-'+(e+1)+'-'+(e+1)+'-'+e+'-x',
-    'm7':e+'-x-'+e+'-'+e+'-'+e+'-x', '7':e+'-x-'+e+'-'+(e+1)+'-'+e+'-x',
-    '13':e+'-x-'+e+'-'+(e+1)+'-'+(e+2)+'-x', '7#11':e+'-x-'+e+'-'+(e+1)+'-'+(e-1)+'-x',
-    'sus4':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e, '7sus4':e+'-x-'+e+'-'+(e+2)+'-'+e+'-x'
-  };
-  if (altPos === 2 && d <= 8) {
-    if (qual === 'maj7' || qual === 'maj9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+2)+'-'+(d+2);
-    if (qual === 'm7' || qual === 'm9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+1);
-    if (qual === '7' || qual === '9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+2);
+function buildDynamicKey(kName, modeKey, lvlVal) {
+  var kObj = KEYS[kName] || KEYS.C, mObj = MODES[modeKey] || MODES.ionian;
+  var scaleArr = kObj.flat ? NOTES_FLAT : NOTES_SHARP, rIdx = kObj.idx, scaleNotes = new Array();
+  for (var i = 0; i < mObj.intervals.length; i++) {
+    var iv = mObj.intervals.slice(i, i + 1).pop();
+    scaleNotes.push(scaleArr.slice((rIdx + iv) % 12).shift());
   }
-  var useE = (altPos === 1) ? (rE <= 7) : (rE <= 4);
-  if (useE && SHAPES_E[qual]) return SHAPES_E[qual];
-  return SHAPES_A[qual] || SHAPES_A[''];
+  var pool = (lvlVal === 'deb') ? mObj.triads : ((lvlVal === 'adv') ? mObj.rich : mObj.chords);
+  var chMap = {};
+  for (var d = 1; d <= 7; d++) {
+    var idx = (d - 1) % scaleNotes.length, rn = scaleNotes.slice(idx).shift(), q = pool.slice(idx).shift();
+    if (lvlVal === 'adv' && d === 4 && Math.random() > 0.5) q = 'sus2';
+    if (lvlVal === 'adv' && d === 5 && Math.random() > 0.5) q = 'sus4';
+    chMap[String(d)] = { n: rn + q, f: getVariedChordShape(rn, q, 0) };
+  }
+  var blues = new Array(0,3,5,6,7,10).map(function(s){ return scaleArr.slice((rIdx+s)%12).shift(); });
+  return { r: kName, ch: chMap, blues: blues, modeLabel: mObj.label, scaleNotes: scaleNotes };
 }
+function buildFullWidthTab(chords, lvl, groove) {
+  var w = window.innerWidth || 768, perRow = (w >= 680) ? 4 : 2;
+  var charsPerBar = Math.max(14, Math.floor(((w - 65) / 7.8 - perRow - 2) / perRow)), dash = "";
+  for (var d = 0; d < charsPerBar; d++) dash += "-";
+  var strNames = new Array("e|","B|","G|","D|","A|","E|"), blocks = new Array(), grv = groove || 'rock';
+  for (var i = 0; i < chords.length; i++) {
+    var c = chords.slice(i).shift(), p = c.f.split("-");
+    var e6 = p.slice(0,1).pop(), a5 = p.slice(1,2).pop(), d4 = p.slice(2,3).pop(), g3 = p.slice(3,4).pop(), b2 = p.slice(4,5).pop(), e1 = p.slice(5,6).pop();
+    var bStr = (e6 !== "x") ? 5 : 4, bVal = (e6 !== "x") ? e6 : a5;
+    var altStr = (bStr === 5 && a5 !== "x") ? 4 : 3, altVal = (bStr === 5 && a5 !== "x") ? a5 : d4;
+    var col = new Array(dash, dash, dash, dash, dash, dash);
+    function put(row, ratio, val) {
+      if (!val || val === "x") return;
+      var pos = Math.max(1, Math.min(charsPerBar - val.length - 1, Math.floor(charsPerBar * ratio)));
+      var s = col.slice(row).shift();
+      col.splice(row, 1, s.substring(0, pos) + val + s.substring(pos + val.length));
+    }
+    if (grv === 'bossa') {
+      put(bStr, 0.05, bVal); put(3, 0.22, d4); put(2, 0.22, g3); put(1, 0.22, b2);
+      put(altStr, 0.48, altVal); put(3, 0.65, d4); put(2, 0.65, g3); put(1, 0.65, b2);
+      if (lvl !== "Débutant") put(0, 0.85, e1);
+    } else if (grv === 'funk') {
+      put(2, 0.08, g3); put(1, 0.08, b2); put(0, 0.08, e1); put(2, 0.28, "x"); put(1, 0.28, "x");
+      put(2, 0.48, g3); put(1, 0.48, b2); put(0, 0.48, e1); put(2, 0.68, "x"); put(1, 0.68, "x");
+      if (lvl !== "Débutant") { put(2, 0.84, g3); put(1, 0.84, b2); }
+    } else if (grv === 'jazz') {
+      put(bStr, 0.05, bVal); put(3, 0.25, d4); put(2, 0.42, g3); put(1, 0.58, b2);
+      if (lvl !== "Débutant") put(0, 0.72, e1); put(2, 0.86, g3);
+    } else if (grv === 'reggae') {
+      put(2, 0.28, g3); put(1, 0.28, b2); put(0, 0.28, e1); put(2, 0.72, g3); put(1, 0.72, b2); put(0, 0.72, e1);
+    } else {
+      if (i % 2 === 0) {
+        put(bStr, 0.05, bVal); put(2, 0.24, g3); put(1, 0.42, b2); put(altStr, 0.60, altVal);
+        if (lvl !== "Débutant") put(0, 0.78, e1); else put(2, 0.78, g3);
+      } else {
+        put(bStr, 0.05, bVal); put(3, 0.28, d4); put(2, 0.28, g3); put(1, 0.28, b2);
+        put(altStr, 0.55, altVal); put(2, 0.76, g3); put(1, 0.76, b2);
+      }
+    }
+    blocks.push({name: c.n, lines: col});
+  }
+  var out = "";
+  for (var m = 0; m < blocks.length; m += perRow) {
+    var sl = blocks.slice(m, m + perRow), hdr = "Mes. " + (m + 1) + "-" + (m + sl.length) + " : ";
+    for (var h = 0; h < sl.length; h++) hdr += sl.slice(h).shift().name + (h < sl.length - 1 ? " | " : "");
+    out += hdr + "\n";
+    for (var r = 0; r < 6; r++) {
+      var rs = strNames.slice(r).shift();
+      for (var b = 0; b < sl.length; b++) rs += sl.slice(b).shift().lines.slice(r).shift() + "|";
+      out += rs + "\n";
+    }
+    out += "\n";
+  }
+  return out;
+}
+function buildChordDiagram(name, shape) {
+  var p = shape.split("-"), minF = 99, maxF = 0;
+  for (var i = 0; i < p.length; i++) {
+    var v = parseInt(p[i], 10);
+    if (!isNaN(v) && v > 0) { if (v < minF) minF = v; if (v > maxF) maxF = v; }
+  }
+  var baseF = (minF === 99 || maxF <= 4) ? 1 : minF;
+  var W = 96, H = 118, x0 = 18, y0 = 26, cw = 12, rh = 16;
+  var svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:88px;height:auto;display:block;margin:4px auto;background:#1e1b18;border-radius:6px;border:1px solid #475569;">';
+  svg += '<text x="'+(W/2)+'" y="13" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">'+name+'</text>';
+  if (baseF === 1) svg += '<rect x="'+x0+'" y="'+y0+'" width="'+(5*cw)+'" height="3" fill="#f8fafc"/>';
+  else svg += '<text x="4" y="'+(y0+12)+'" fill="#fbbf24" font-size="10" font-weight="bold">'+baseF+'fr</text>';
+  for (var r = 0; r <= 4; r++) svg += '<line x1="'+x0+'" y1="'+(y0+r*rh)+'" x2="'+(x0+5*cw)+'" y2="'+(y0+r*rh)+'" stroke="#64748b" stroke-width="1"/>';
+  for (var s = 0; s < 6; s++) {
+    var sx = x0 + s * cw, val = p[s];
+    svg += '<line x1="'+sx+'" y1="'+y0+'" x2="'+sx+'" y2="'+(y0+4*rh)+'" stroke="#cbd5e1" stroke-width="1"/>';
+    if (val === 'x') svg += '<text x="'+sx+'" y="'+(y0-4)+'" fill="#ef4444" font-size="9" text-anchor="middle">x</text>';
+    else if (val === '0') svg += '<circle cx="'+sx+'" cy="'+(y0-7)+'" r="2.8" fill="none" stroke="#10b981" stroke-width="1.2"/>';
+    else {
+      var fr = parseInt(val, 10) - baseF + 1;
+      if (fr >= 1 && fr <= 4) svg += '<circle cx="'+sx+'" cy="'+(y0+(fr-0.5)*rh)+'" r="4.5" fill="#0284c7" stroke="#fff" stroke-width="1"/>';
+    }
+  }
+  svg += '</svg>';
+  return svg;
+}
+
 function buildFretboard(title, scaleNotes, tonic) {
   var tIdx = NOTES.indexOf(norm(tonic)), W = 940, H = 195, x0 = 42, y0 = 26, fw = 56, sh = 26;
   var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;background:#1e1b18;border-radius:8px;border:1px solid #475569;">';
