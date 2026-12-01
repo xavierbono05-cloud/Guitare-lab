@@ -1,13 +1,14 @@
 window.onerror = function(msg, url, line) { alert("Erreur app.js ligne " + line + " : " + msg); };
 var LOCKS = { inst: false, lvl: false, key: false, style: false };
-var curItem = null, curProgRoots = new Array("C","G","A","F"), favs = new Array();
+var curItem = null, curProgRoots = new Array("C","G","A","F"), curProgChords = new Array(), favs = new Array();
 var lastProgState = null, progBpm = 90, exoBpm = 85;
 try { favs = JSON.parse(localStorage.getItem("glab_f") || "[]"); } catch(e) {}
 function pickRandom(arr) { return arr.slice(Math.floor(Math.random() * arr.length)).shift(); }
 function goTab(id, el) {
   var p = document.getElementsByClassName("panel");
   for (var i = 0; i < p.length; i++) p.item(i).className = "panel";
-  document.getElementById("p-" + id).className = "panel active";
+  var target = document.getElementById("p-" + id);
+  if (target) target.className = "panel active";
   var b = document.getElementsByClassName("nav-btn");
   for (var j = 0; j < b.length; j++) b.item(j).className = "nav-btn";
   if (!aMode) { bpm = (id === 'exo') ? exoBpm : progBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; }
@@ -24,12 +25,14 @@ function updateGuitarTip() {
 }
 function norm(n) { return n.replace("Bb","A#").replace("Ab","G#").replace("Eb","D#").replace("Db","C#").replace("Gb","F#"); }
 function anatomy(name) {
-  var r = name.match(/^[A-G][#b]?/).toString();
-  var min = (name.indexOf("m") !== -1 && name.indexOf("maj") === -1);
+  var base = name.split("/").shift();
+  var r = base.match(/^[A-G][#b]?/).toString();
+  var min = (base.indexOf("m") !== -1 && base.indexOf("maj") === -1);
   var idx = NOTES.indexOf(norm(r)); if (idx < 0) idx = 0;
-  return {R:r, T:NOTES.slice((idx+(min?3:4))%12).shift(), Q:NOTES.slice((idx+7)%12).shift(), S:NOTES.slice((idx+(name.indexOf("maj")!==-1?11:10))%12).shift()};
+  return {R:r, T:NOTES.slice((idx+(min?3:4))%12).shift(), Q:NOTES.slice((idx+7)%12).shift(), S:NOTES.slice((idx+(base.indexOf("maj")!==-1?11:10))%12).shift()};
 }
 function getVariedChordShape(rootNote, qual, altPos) {
+  var cleanQual = qual.split("/").shift();
   var rIdx = NOTES.indexOf(norm(rootNote)); if (rIdx < 0) rIdx = 0;
   var rE = (rIdx - 4 + 12) % 12, rA = (rIdx - 9 + 12) % 12, rD = (rIdx - 2 + 12) % 12;
   var a = rA || 12, e = rE || 12, d = rD || 12;
@@ -60,14 +63,19 @@ function getVariedChordShape(rootNote, qual, altPos) {
     '13':e+'-x-'+e+'-'+(e+1)+'-'+(e+2)+'-x', '7#11':e+'-x-'+e+'-'+(e+1)+'-'+(e-1)+'-x',
     'sus4':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e, '7sus4':e+'-x-'+e+'-'+(e+2)+'-'+e+'-x'
   };
+  if (qual.indexOf("/") !== -1) {
+    var bassN = qual.split("/").pop(), bIdx = NOTES.indexOf(norm(bassN));
+    var bE = (bIdx - 4 + 12) % 12 || 12;
+    return bE + '-x-' + (a + 2) + '-' + (a + 1) + '-' + a + '-x';
+  }
   if (altPos === 2 && d <= 8) {
-    if (qual === 'maj7' || qual === 'maj9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+2)+'-'+(d+2);
-    if (qual === 'm7' || qual === 'm9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+1);
-    if (qual === '7' || qual === '9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+2);
+    if (cleanQual === 'maj7' || cleanQual === 'maj9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+2)+'-'+(d+2);
+    if (cleanQual === 'm7' || cleanQual === 'm9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+1);
+    if (cleanQual === '7' || cleanQual === '9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+2);
   }
   var useE = (altPos === 1) ? (rE <= 7) : (rE <= 4);
-  if (useE && SHAPES_E[qual]) return SHAPES_E[qual];
-  return SHAPES_A[qual] || SHAPES_A[''];
+  if (useE && SHAPES_E[cleanQual]) return SHAPES_E[cleanQual];
+  return SHAPES_A[cleanQual] || SHAPES_A[''];
 }
 function buildDynamicKey(kName, modeKey, lvlVal) {
   var kObj = KEYS[kName] || KEYS.C, mObj = MODES[modeKey] || MODES.ionian;
@@ -242,12 +250,14 @@ function genProg(rnd) {
   for (var b = 0; b < bars; b++) {
     var deg = String(chosenSeq.slice(b).shift()), baseC = kd.ch[deg] || kd.ch['1'];
     var rn = baseC.n.match(/^[A-G][#b]?/).toString(), qual = baseC.n.replace(rn, ''), lblDeg = "Degré " + deg;
-    if (lvlVal !== 'deb' && b > 0 && b < bars - 1 && Math.random() > 0.78) {
+    if (lvlVal !== 'deb' && b > 0 && b < bars - 1 && Math.random() > 0.72) {
       var rIdx = NOTES.indexOf(norm(rn));
       if (patObj.groove === 'jazz' || patObj.groove === 'bossa') {
-        rn = NOTES.slice((rIdx + 1) % 12).shift(); qual = (lvlVal === 'adv') ? '7#11' : '7'; lblDeg = "Sub. Tritonique"; harmTag = "Substitutions Jazz";
+        rn = NOTES.slice((rIdx + 1) % 12).shift(); qual = (lvlVal === 'adv') ? '7#11' : 'dim7'; lblDeg = "Sub. / Dim7"; harmTag = "Substitutions Jazz";
       } else if (deg === '4' && activeMode === 'ionian') {
         qual = (lvlVal === 'adv') ? 'm6/9' : 'm6'; lblDeg = "Emprunt IVm"; harmTag = "Emprunt Modal";
+      } else if (deg === '1' && lvlVal === 'adv') {
+        var thirdN = NOTES.slice((rIdx + 4) % 12).shift(); qual = '/' + thirdN; lblDeg = "Renversement"; harmTag = "Slash Chords";
       } else if (deg === '6' && lvlVal === 'adv') {
         qual = '7#9'; lblDeg = "Dom. Secondaire"; harmTag = "Dominantes Sec.";
       }
@@ -261,6 +271,7 @@ function genProg(rnd) {
       cHtml += '<div class="chord-box"><small>'+lblDeg+'</small>'+buildChordDiagram(c.n, c.f)+'<div style="font-size:11px;color:#94a3b8;">'+c.f+'</div><span class="deg d-R">R:'+an.R+'</span><span class="deg d-3">3:'+an.T+'</span><span class="deg d-5">5:'+an.Q+'</span><span class="deg d-7">7:'+an.S+'</span></div>';
     }
   }
+  curProgChords = chObjs;
   lastProgState = { chObjs: chObjs, lvlLabel: lvlLabel, groove: patObj.groove };
   var tab = buildFullWidthTab(chObjs, lvlLabel, patObj.groove);
   curItem = {title: patObj.name + ' en ' + k + ' (' + bars + ' mes.)', meta: gObj.name + ' • ' + kd.modeLabel + ' • ' + lvlLabel, tab: tab, tip: gObj.tip};
@@ -297,7 +308,7 @@ function genExo(rnd) {
     else if (th === "Slide & Open Tuning") { fing = "Main gauche : Bottleneck sur annulaire/auriculaire, index étouffe derrière"; tip = "Placez le tube pile au-dessus de la frette métallique (pas au milieu de la case)."; eL+="-----------------|"; bL+="-"+(f+sh)+"/"+(f3+sh)+"~--"+(f4+sh)+"-"+(f2+sh)+"~-|"; gL+="-"+(f+sh)+"/"+(f3+sh)+"---"+(f4+sh)+"-"+(f2+sh)+"--|"; dL+="-----------------|"; aL+="-----------------|"; EL+="-----------------|"; }
     else { fing = "Pouce droit (slap temps 2 & 4) + Doigts i-m-a sur accords enrichis"; tip = "Frappez sèchement les cordes avec la tranche du pouce droit sur les temps 2 et 4."; eL+="---"+(f2+sh)+"--x--"+(f4+sh)+"--x-|"; bL+="---"+(f2+sh)+"--x--"+(f3+sh)+"--x-|"; gL+="---"+(f+sh)+"---x--"+(f2+sh)+"--x-|"; dL+="-----------------|"; aL+="-"+(f+sh)+"-------"+(f+sh)+"-----|"; EL+="-----------------|"; }
   }
- exoBpm = (lvl === "Débutant") ? 70 : (lvl === "Intermédiaire" ? 90 : 115);
+  exoBpm = (lvl === "Débutant") ? 70 : (lvl === "Intermédiaire" ? 90 : 115);
   if (!aMode) { bpm = exoBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; }
   var rootNote = NOTES.slice((4 + f) % 12).shift(), fifthNote = NOTES.slice((4 + f + 7) % 12).shift();
   var qualExo = (lvl === "Débutant") ? "m" : ((th === "Bends & Vibrato" || th === "Double-Stops" || th === "Slide & Open Tuning") ? "9" : "m11");
@@ -305,6 +316,7 @@ function genExo(rnd) {
   var c1F = getVariedChordShape(rootNote, qualExo, 0), c2F = getVariedChordShape(fifthNote, qualFifth, 1);
   var an1 = anatomy(rootNote + qualExo), an2 = anatomy(fifthNote + qualFifth);
   curProgRoots = new Array(norm(rootNote), norm(fifthNote));
+  curProgChords = new Array({f: c1F}, {f: c2F});
   var chordCards =
     '<div class="chord-box"><small>Accord Tonique</small>' + buildChordDiagram(rootNote + qualExo, c1F) + '<div style="font-size:11px;color:#94a3b8;">' + c1F + '</div><span class="deg d-R">R:' + an1.R + '</span><span class="deg d-3">3:' + an1.T + '</span><span class="deg d-5">5:' + an1.Q + '</span></div>' +
     '<div class="chord-box"><small>Accord Relance</small>' + buildChordDiagram(fifthNote + qualFifth, c2F) + '<div style="font-size:11px;color:#94a3b8;">' + c2F + '</div><span class="deg d-R">R:' + an2.R + '</span><span class="deg d-3">3:' + an2.T + '</span><span class="deg d-5">5:' + an2.Q + '</span></div>';
@@ -346,6 +358,28 @@ function playElectricBass(t, freq, dur) {
   g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.38, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   sub.connect(flt); body.connect(flt); flt.connect(g); g.connect(aCtx.destination); sub.start(t); body.start(t); sub.stop(t + dur); body.stop(t + dur);
 }
+function playGuitarChord(t, shape, dur, groove) {
+  if (!shape) return;
+  var p = shape.split("-"), notes = new Array();
+  for (var s = 0; s < 6; s++) {
+    var v = parseInt(p[s], 10);
+    if (!isNaN(v)) {
+      var midi = 40 + (s === 0 ? 0 : (s === 1 ? 5 : (s === 2 ? 10 : (s === 3 ? 15 : (s === 4 ? 19 : 24))))) + v;
+      notes.push(440 * Math.pow(2, (midi - 69) / 12));
+    }
+  }
+  var strum = (groove === 'bossa' || groove === 'jazz') ? 0.025 : 0.012;
+  for (var i = 0; i < notes.length; i++) {
+    var st = t + i * strum, osc = aCtx.createOscillator(), flt = aCtx.createBiquadFilter(), g = aCtx.createGain();
+    osc.type = (groove === 'funk' || groove === 'rock') ? 'sawtooth' : 'triangle';
+    osc.frequency.value = notes[i]; flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(groove === 'bossa' ? 1100 : 2200, st);
+    flt.frequency.exponentialRampToValueAtTime(450, st + dur);
+    g.gain.setValueAtTime(0.001, st); g.gain.linearRampToValueAtTime(0.055, st + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, st + dur);
+    osc.connect(flt); flt.connect(g); g.connect(aCtx.destination); osc.start(st); osc.stop(st + dur + 0.02);
+  }
+}
 function toggleAudio(mode) {
   initACtx(); if (aMode === mode) { stopAudio(); return; } stopAudio(); aMode = mode; step = 0;
   if (mode === 'band') document.getElementById("btn-play").textContent = "⏹ Stop";
@@ -356,19 +390,59 @@ function toggleAudio(mode) {
   var SNARE= { rock:'00100010', blues:'00100010', funk:'00100010', bossa:'01001010', reggae:'00001000', jazz:'00000010' };
   var HAT  = { rock:'10101010', blues:'10110110', funk:'11101110', bossa:'10101010', reggae:'01010101', jazz:'10111011' };
   var BASS = { rock:'10001000', blues:'10010010', funk:'10100100', bossa:'10011001', reggae:'00100100', jazz:'10101010' };
+  var GTR  = { rock:'10010010', blues:'10010010', funk:'01010110', bossa:'10100101', reggae:'00100010', jazz:'10010000' };
   var BMULT= { rock:new Array(1,1), blues:new Array(1,1.25,1.5), funk:new Array(1,2,1.5), bossa:new Array(1,1.5,1,0.75), reggae:new Array(1,1.5), jazz:new Array(1,1.25,1.5,1.75) };
   aInt = setInterval(function() {
-    var t = aCtx.currentTime, s8 = step % 8;
+    var t = aCtx.currentTime, s8 = step % 8, barIdx = Math.floor(step / 8);
     if (mode === 'met') {
       if (s8 % 2 === 0) { var o = aCtx.createOscillator(), g = aCtx.createGain(); o.frequency.value = (s8 === 0) ? 880 : 440; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); o.connect(g); g.connect(aCtx.destination); o.start(t); o.stop(t + 0.05); }
     } else {
       if (HAT[grv].charAt(s8) === '1') playNoise(t, grv === 'jazz' ? 0.08 : 0.03, grv === 'jazz' ? 4500 : 7500, 'highpass', (s8 % 2 === 0) ? 0.06 : 0.03);
       if (KICK[grv].charAt(s8) === '1') { var k = aCtx.createOscillator(), kg = aCtx.createGain(); k.frequency.setValueAtTime(grv === 'reggae' ? 105 : 130, t); k.frequency.exponentialRampToValueAtTime(38, t + 0.14); kg.gain.setValueAtTime(0.42, t); kg.gain.exponentialRampToValueAtTime(0.001, t + 0.15); k.connect(kg); kg.connect(aCtx.destination); k.start(t); k.stop(t + 0.15); }
       if (SNARE[grv].charAt(s8) === '1') playNoise(t, grv === 'bossa' ? 0.04 : 0.11, grv === 'bossa' ? 2000 : 1100, 'bandpass', grv === 'bossa' ? 0.14 : 0.20);
-      if (mode === 'band' && BASS[grv].charAt(s8) === '1') { var rn = curProgRoots.slice(Math.floor(step / 8) % curProgRoots.length).shift() || "C"; var mults = BMULT[grv], f = (BASS_FREQ[rn] || 65.41) * mults.slice(step % mults.length).shift(); playElectricBass(t, f, (60 / bpm) * 0.85); }
+      if (mode === 'band') {
+        if (BASS[grv].charAt(s8) === '1') { var rn = curProgRoots.slice(barIdx % curProgRoots.length).shift() || "C"; var mults = BMULT[grv], f = (BASS_FREQ[rn] || 65.41) * mults.slice(step % mults.length).shift(); playElectricBass(t, f, (60 / bpm) * 0.85); }
+        if (GTR[grv].charAt(s8) === '1' && curProgChords.length > 0) { var ch = curProgChords.slice(barIdx % curProgChords.length).shift(); var gDur = (grv === 'funk' || grv === 'reggae') ? (60 / bpm) * 0.35 : (60 / bpm) * 1.1; playGuitarChord(t, ch.f, gDur, grv); }
+      }
     }
     step++;
   }, (60 / bpm) * 250);
+}
+function initEncyclopedia() {
+  var nav = document.querySelector(".nav") || document.querySelector("nav");
+  if (nav && !document.getElementById("nav-enc-btn")) {
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.id = "nav-enc-btn"; btn.className = "nav-btn";
+    btn.textContent = "📖 Encyclopédie";
+    btn.setAttribute("onclick", "goTab('enc', this)");
+    nav.appendChild(btn);
+  }
+  var main = document.getElementById("p-fav") ? document.getElementById("p-fav").parentNode : document.body;
+  if (!document.getElementById("p-enc")) {
+    var sec = document.createElement("div"); sec.id = "p-enc"; sec.className = "panel";
+    var ks = new Array('C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'), kOpt = '';
+    for (var i = 0; i < ks.length; i++) kOpt += '<option value="'+ks[i]+'">'+ks[i]+'</option>';
+    var qs = new Array('','m','5','6','m6','6/9','m6/9','maj7','m7','7','mMaj7','maj9','m9','9','7#9','7b9','7#11','maj7#11','11','m11','13','13b9','m13','sus2','sus4','7sus4','add9','m7b5','dim7','aug','maj7#5'), qOpt = '';
+    for (var j = 0; j < qs.length; j++) qOpt += '<option value="'+qs[j]+'">'+(qs[j] || 'Majeur (Triade)')+'</option>';
+    var mKeys = Object.keys(MODES), mOpt = '';
+    for (var m = 0; m < mKeys.length; m++) mOpt += '<option value="'+mKeys[m]+'">'+MODES[mKeys[m]].label+'</option>';
+    sec.innerHTML = '<div class="card"><h2>📖 Encyclopédie Exhaustive Accords & Gammes</h2><div class="ctrl-row"><select id="enc-root" onchange="renderEnc()">'+kOpt+'</select><select id="enc-qual" onchange="renderEnc()">'+qOpt+'</select><select id="enc-mode" onchange="renderEnc()">'+mOpt+'</select></div><div id="enc-out"></div></div>';
+    main.appendChild(sec);
+  }
+  renderEnc();
+}
+function renderEnc() {
+  var r = document.getElementById("enc-root").value, q = document.getElementById("enc-qual").value, m = document.getElementById("enc-mode").value;
+  var f0 = getVariedChordShape(r, q, 0), f1 = getVariedChordShape(r, q, 1), f2 = getVariedChordShape(r, q, 2);
+  var an = anatomy(r + q), kd = buildDynamicKey(r, m, 'adv');
+  var h = '<div style="margin:10px 0;"><button type="button" class="btn" onclick="initACtx();playGuitarChord(aCtx.currentTime,\''+f0+'\',1.4,\'bossa\')">🔊 Écouter l\'Arpège ('+r+q+')</button></div>';
+  h += '<h3>Positions CAGED sur le Manche ('+r+q+')</h3><div>';
+  h += '<div class="chord-box"><small>Forme A</small>'+buildChordDiagram(r+q, f0)+'<div style="font-size:11px;">'+f0+'</div></div>';
+  h += '<div class="chord-box"><small>Forme E</small>'+buildChordDiagram(r+q, f1)+'<div style="font-size:11px;">'+f1+'</div></div>';
+  h += '<div class="chord-box"><small>Forme D</small>'+buildChordDiagram(r+q, f2)+'<div style="font-size:11px;">'+f2+'</div></div></div>';
+  h += '<p style="font-size:13px;"><strong>Notes de l\'accord :</strong> R: '+an.R+' | 3: '+an.T+' | 5: '+an.Q+' | 7: '+an.S+'</p>';
+  h += buildFretboard('Gamme Complète : ' + r + ' ' + kd.modeLabel, kd.scaleNotes, r);
+  document.getElementById("enc-out").innerHTML = h;
 }
 function toggleScroll() { var btn = document.getElementById("btn-scr"); if (sInt) { clearInterval(sInt); sInt = null; btn.textContent = "⬇ Défil."; return; } btn.textContent = "⏸ Stop"; sInt = setInterval(function() { window.scrollBy(0, 1); }, 45); }
 function playRef(freq) { initACtx(); stopRef(); refOsc = aCtx.createOscillator(); var g = aCtx.createGain(); refOsc.frequency.value = freq; g.gain.value = 0.15; refOsc.connect(g); g.connect(aCtx.destination); refOsc.start(); }
@@ -427,4 +501,5 @@ function buildAllUI() {
 }
 var lastW = window.innerWidth;
 window.onresize = function() { if (window.innerWidth === lastW) return; lastW = window.innerWidth; if (lastProgState && document.getElementById("p-prog").className.indexOf("active") !== -1) { var tabEl = document.querySelector("#prog-res .tab"); if (tabEl) tabEl.textContent = buildFullWidthTab(lastProgState.chObjs, lastProgState.lvlLabel, lastProgState.groove); } };
-buildAllUI(); initTunerUI(); renderFavs(); genProg(false); genExo(false);
+buildAllUI(); initEncyclopedia(); initTunerUI(); renderFavs(); genProg(false); genExo(false);
+
