@@ -31,104 +31,114 @@ function anatomy(name) {
 }
 function getVariedChordShape(rootNote, qual, altPos) {
   var rIdx = NOTES.indexOf(norm(rootNote)); if (rIdx < 0) rIdx = 0;
-  var rE = (rIdx - 4 + 12) % 12, rA = (rIdx - 9 + 12) % 12;
-  var a = rA || 12, e = rE || 12;
+  var rE = (rIdx - 4 + 12) % 12, rA = (rIdx - 9 + 12) % 12, rD = (rIdx - 2 + 12) % 12;
+  var a = rA || 12, e = rE || 12, d = rD || 12;
   var SHAPES_A = {
     '':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+a, 'm':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+a,
-    '6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+(a+2), 'm6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+(a+2),
-    'maj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+a, 'm7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+1)+'-'+a,
-    '7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+2)+'-'+a, 'mMaj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+1)+'-'+a,
-    'maj9':'x-'+a+'-'+(a-1)+'-'+(a+1)+'-'+a+'-x', 'm9':'x-'+a+'-'+(a-2)+'-'+a+'-'+a+'-x',
-    '9':'x-'+a+'-'+(a-1)+'-'+a+'-'+a+'-x', '7#9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x',
-    '7b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-x', 'm11':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+a,
-    '13':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+2)+'-x', 'sus2':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+a+'-'+a,
-    'sus4':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+3)+'-'+a, 'add9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+2)+'-'+a,
+    '5':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-x-x', '6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+(a+2),
+    'm6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+(a+2), '6/9':'x-'+a+'-'+(a-1)+'-'+(a-1)+'-'+a+'-'+a,
+    'm6/9':'x-'+a+'-'+(a-2)+'-'+(a-1)+'-'+a+'-'+a, 'maj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+a,
+    'm7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+1)+'-'+a, '7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+2)+'-'+a,
+    'mMaj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+1)+'-'+a, 'maj9':'x-'+a+'-'+(a-1)+'-'+(a+1)+'-'+a+'-x',
+    'm9':'x-'+a+'-'+(a-2)+'-'+a+'-'+a+'-x', '9':'x-'+a+'-'+(a-1)+'-'+a+'-'+a+'-x',
+    '7#9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-x',
+    '7#5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-2)+'-x',
+    '7#11':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+2)+'-'+(a+2), 'maj7#11':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+(a+2),
+    '11':'x-'+a+'-'+a+'-'+a+'-'+a+'-'+a, 'm11':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+a,
+    '13':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+2)+'-x', '13b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-'+(a+2),
+    'm13':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+(a+2), 'sus2':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+a+'-'+a,
+    'sus4':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+3)+'-'+a, '7sus4':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+3)+'-'+a,
+    'add9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+2)+'-'+a, 'madd9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+1)+'-'+a,
     'm7b5':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+1)+'-x', 'dim':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x',
     'dim7':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x', 'aug':'x-'+a+'-'+(a+3)+'-'+(a+2)+'-'+(a+2)+'-x',
     'maj7#5':'x-'+a+'-'+(a+3)+'-'+(a+1)+'-'+(a+2)+'-x'
   };
   var SHAPES_E = {
     '':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+1)+'-'+e+'-'+e, 'm':e+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e+'-'+e,
-    'maj7':e+'-x-'+(e+1)+'-'+(e+1)+'-'+e+'-x', 'm7':e+'-x-'+e+'-'+e+'-'+e+'-x',
-    '7':e+'-x-'+e+'-'+(e+1)+'-'+e+'-x', '13':e+'-x-'+e+'-'+(e+1)+'-'+(e+2)+'-x',
-    'sus4':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e
+    '5':e+'-'+(e+2)+'-'+(e+2)+'-x-x-x', 'maj7':e+'-x-'+(e+1)+'-'+(e+1)+'-'+e+'-x',
+    'm7':e+'-x-'+e+'-'+e+'-'+e+'-x', '7':e+'-x-'+e+'-'+(e+1)+'-'+e+'-x',
+    '13':e+'-x-'+e+'-'+(e+1)+'-'+(e+2)+'-x', '7#11':e+'-x-'+e+'-'+(e+1)+'-'+(e-1)+'-x',
+    'sus4':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e, '7sus4':e+'-x-'+e+'-'+(e+2)+'-'+e+'-x'
   };
-  var useE = altPos ? (rE <= 7) : (rE <= 4);
+  if (altPos === 2 && d <= 8) {
+    if (qual === 'maj7' || qual === 'maj9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+2)+'-'+(d+2);
+    if (qual === 'm7' || qual === 'm9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+1);
+    if (qual === '7' || qual === '9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+2);
+  }
+  var useE = (altPos === 1) ? (rE <= 7) : (rE <= 4);
   if (useE && SHAPES_E[qual]) return SHAPES_E[qual];
   return SHAPES_A[qual] || SHAPES_A[''];
 }
-function buildDynamicKey(kName, modeKey, lvlVal) {
-  var kObj = KEYS[kName] || KEYS.C, mObj = MODES[modeKey] || MODES.ionian;
-  var scaleArr = kObj.flat ? NOTES_FLAT : NOTES_SHARP, rIdx = kObj.idx, scaleNotes = new Array();
-  for (var i = 0; i < mObj.intervals.length; i++) {
-    var iv = mObj.intervals.slice(i, i + 1).pop();
-    scaleNotes.push(scaleArr.slice((rIdx + iv) % 12).shift());
-  }
-  var pool = (lvlVal === 'deb') ? mObj.triads : ((lvlVal === 'adv') ? mObj.rich : mObj.chords);
-  var chMap = {};
-  for (var d = 1; d <= 7; d++) {
-    var idx = (d - 1) % scaleNotes.length, rn = scaleNotes.slice(idx).shift(), q = pool.slice(idx).shift();
-    if (lvlVal === 'adv' && d === 4 && Math.random() > 0.5) q = 'sus2';
-    if (lvlVal === 'adv' && d === 5 && Math.random() > 0.5) q = 'sus4';
-    chMap[String(d)] = { n: rn + q, f: getVariedChordShape(rn, q, false) };
-  }
-  var blues = new Array(0,3,5,6,7,10).map(function(s){ return scaleArr.slice((rIdx+s)%12).shift(); });
-  return { r: kName, ch: chMap, blues: blues, modeLabel: mObj.label, scaleNotes: scaleNotes };
+window.onerror = function(msg, url, line) { alert("Erreur app.js ligne " + line + " : " + msg); };
+var LOCKS = { inst: false, lvl: false, key: false, style: false };
+var curItem = null, curProgRoots = new Array("C","G","A","F"), favs = new Array();
+var lastProgState = null, progBpm = 90, exoBpm = 85;
+try { favs = JSON.parse(localStorage.getItem("glab_f") || "[]"); } catch(e) {}
+function pickRandom(arr) { return arr.slice(Math.floor(Math.random() * arr.length)).shift(); }
+function goTab(id, el) {
+  var p = document.getElementsByClassName("panel");
+  for (var i = 0; i < p.length; i++) p.item(i).className = "panel";
+  document.getElementById("p-" + id).className = "panel active";
+  var b = document.getElementsByClassName("nav-btn");
+  for (var j = 0; j < b.length; j++) b.item(j).className = "nav-btn";
+  if (!aMode) { bpm = (id === 'exo') ? exoBpm : progBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; }
+  if (el) el.className = "nav-btn active";
 }
-function buildFullWidthTab(chords, lvl, groove) {
-  var w = window.innerWidth || 768, perRow = (w >= 680) ? 4 : 2;
-  var charsPerBar = Math.max(14, Math.floor(((w - 65) / 7.8 - perRow - 2) / perRow)), dash = "";
-  for (var d = 0; d < charsPerBar; d++) dash += "-";
-  var strNames = new Array("e|","B|","G|","D|","A|","E|"), blocks = new Array(), grv = groove || 'rock';
-  for (var i = 0; i < chords.length; i++) {
-    var c = chords.slice(i).shift(), p = c.f.split("-");
-    var e6 = p.slice(0,1).pop(), a5 = p.slice(1,2).pop(), d4 = p.slice(2,3).pop(), g3 = p.slice(3,4).pop(), b2 = p.slice(4,5).pop(), e1 = p.slice(5,6).pop();
-    var bStr = (e6 !== "x") ? 5 : 4, bVal = (e6 !== "x") ? e6 : a5;
-    var altStr = (bStr === 5 && a5 !== "x") ? 4 : 3, altVal = (bStr === 5 && a5 !== "x") ? a5 : d4;
-    var col = new Array(dash, dash, dash, dash, dash, dash);
-    function put(row, ratio, val) {
-      if (!val || val === "x") return;
-      var pos = Math.max(1, Math.min(charsPerBar - val.length - 1, Math.floor(charsPerBar * ratio)));
-      var s = col.slice(row).shift();
-      col.splice(row, 1, s.substring(0, pos) + val + s.substring(pos + val.length));
-    }
-    if (grv === 'bossa') {
-      put(bStr, 0.05, bVal); put(3, 0.22, d4); put(2, 0.22, g3); put(1, 0.22, b2);
-      put(altStr, 0.48, altVal); put(3, 0.65, d4); put(2, 0.65, g3); put(1, 0.65, b2);
-      if (lvl !== "Débutant") put(0, 0.85, e1);
-    } else if (grv === 'funk') {
-      put(2, 0.08, g3); put(1, 0.08, b2); put(0, 0.08, e1); put(2, 0.28, "x"); put(1, 0.28, "x");
-      put(2, 0.48, g3); put(1, 0.48, b2); put(0, 0.48, e1); put(2, 0.68, "x"); put(1, 0.68, "x");
-      if (lvl !== "Débutant") { put(2, 0.84, g3); put(1, 0.84, b2); }
-    } else if (grv === 'jazz') {
-      put(bStr, 0.05, bVal); put(3, 0.25, d4); put(2, 0.42, g3); put(1, 0.58, b2);
-      if (lvl !== "Débutant") put(0, 0.72, e1); put(2, 0.86, g3);
-    } else if (grv === 'reggae') {
-      put(2, 0.28, g3); put(1, 0.28, b2); put(0, 0.28, e1); put(2, 0.72, g3); put(1, 0.72, b2); put(0, 0.72, e1);
-    } else {
-      if (i % 2 === 0) {
-        put(bStr, 0.05, bVal); put(2, 0.24, g3); put(1, 0.42, b2); put(altStr, 0.60, altVal);
-        if (lvl !== "Débutant") put(0, 0.78, e1); else put(2, 0.78, g3);
-      } else {
-        put(bStr, 0.05, bVal); put(3, 0.28, d4); put(2, 0.28, g3); put(1, 0.28, b2);
-        put(altStr, 0.55, altVal); put(2, 0.76, g3); put(1, 0.76, b2);
-      }
-    }
-    blocks.push({name: c.n, lines: col});
+function toggleLock(part) {
+  LOCKS[part] = !LOCKS[part];
+  var btn = document.getElementById('lock-' + part);
+  if (btn) { btn.textContent = LOCKS[part] ? '🔒' : '🔓'; btn.className = LOCKS[part] ? 'lock-btn locked' : 'lock-btn'; }
+}
+function updateGuitarTip() {
+  var inst = document.getElementById('instSelect').value, box = document.getElementById('guitarTipBox');
+  if (box && GUITARS[inst]) box.textContent = '🎸 ' + GUITARS[inst].tip;
+}
+function norm(n) { return n.replace("Bb","A#").replace("Ab","G#").replace("Eb","D#").replace("Db","C#").replace("Gb","F#"); }
+function anatomy(name) {
+  var r = name.match(/^[A-G][#b]?/).toString();
+  var min = (name.indexOf("m") !== -1 && name.indexOf("maj") === -1);
+  var idx = NOTES.indexOf(norm(r)); if (idx < 0) idx = 0;
+  return {R:r, T:NOTES.slice((idx+(min?3:4))%12).shift(), Q:NOTES.slice((idx+7)%12).shift(), S:NOTES.slice((idx+(name.indexOf("maj")!==-1?11:10))%12).shift()};
+}
+function getVariedChordShape(rootNote, qual, altPos) {
+  var rIdx = NOTES.indexOf(norm(rootNote)); if (rIdx < 0) rIdx = 0;
+  var rE = (rIdx - 4 + 12) % 12, rA = (rIdx - 9 + 12) % 12, rD = (rIdx - 2 + 12) % 12;
+  var a = rA || 12, e = rE || 12, d = rD || 12;
+  var SHAPES_A = {
+    '':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+a, 'm':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+a,
+    '5':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-x-x', '6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+2)+'-'+(a+2),
+    'm6':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+1)+'-'+(a+2), '6/9':'x-'+a+'-'+(a-1)+'-'+(a-1)+'-'+a+'-'+a,
+    'm6/9':'x-'+a+'-'+(a-2)+'-'+(a-1)+'-'+a+'-'+a, 'maj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+a,
+    'm7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+1)+'-'+a, '7':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+2)+'-'+a,
+    'mMaj7':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+1)+'-'+a, 'maj9':'x-'+a+'-'+(a-1)+'-'+(a+1)+'-'+a+'-x',
+    'm9':'x-'+a+'-'+(a-2)+'-'+a+'-'+a+'-x', '9':'x-'+a+'-'+(a-1)+'-'+a+'-'+a+'-x',
+    '7#9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-x',
+    '7#5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+1)+'-x', '7b5':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-2)+'-x',
+    '7#11':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+2)+'-'+(a+2), 'maj7#11':'x-'+a+'-'+(a+2)+'-'+(a+1)+'-'+(a+2)+'-'+(a+2),
+    '11':'x-'+a+'-'+a+'-'+a+'-'+a+'-'+a, 'm11':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+a,
+    '13':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a+2)+'-x', '13b9':'x-'+a+'-'+(a-1)+'-'+a+'-'+(a-1)+'-'+(a+2),
+    'm13':'x-'+a+'-'+a+'-'+a+'-'+(a+1)+'-'+(a+2), 'sus2':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+a+'-'+a,
+    'sus4':'x-'+a+'-'+(a+2)+'-'+(a+2)+'-'+(a+3)+'-'+a, '7sus4':'x-'+a+'-'+(a+2)+'-'+a+'-'+(a+3)+'-'+a,
+    'add9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+2)+'-'+a, 'madd9':'x-'+a+'-'+(a+2)+'-'+(a+4)+'-'+(a+1)+'-'+a,
+    'm7b5':'x-'+a+'-'+(a+1)+'-'+a+'-'+(a+1)+'-x', 'dim':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x',
+    'dim7':'x-'+a+'-'+(a+1)+'-'+(a-1)+'-'+(a+1)+'-x', 'aug':'x-'+a+'-'+(a+3)+'-'+(a+2)+'-'+(a+2)+'-x',
+    'maj7#5':'x-'+a+'-'+(a+3)+'-'+(a+1)+'-'+(a+2)+'-x'
+  };
+  var SHAPES_E = {
+    '':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+1)+'-'+e+'-'+e, 'm':e+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e+'-'+e,
+    '5':e+'-'+(e+2)+'-'+(e+2)+'-x-x-x', 'maj7':e+'-x-'+(e+1)+'-'+(e+1)+'-'+e+'-x',
+    'm7':e+'-x-'+e+'-'+e+'-'+e+'-x', '7':e+'-x-'+e+'-'+(e+1)+'-'+e+'-x',
+    '13':e+'-x-'+e+'-'+(e+1)+'-'+(e+2)+'-x', '7#11':e+'-x-'+e+'-'+(e+1)+'-'+(e-1)+'-x',
+    'sus4':e+'-'+(e+2)+'-'+(e+2)+'-'+(e+2)+'-'+e+'-'+e, '7sus4':e+'-x-'+e+'-'+(e+2)+'-'+e+'-x'
+  };
+  if (altPos === 2 && d <= 8) {
+    if (qual === 'maj7' || qual === 'maj9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+2)+'-'+(d+2);
+    if (qual === 'm7' || qual === 'm9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+1);
+    if (qual === '7' || qual === '9') return 'x-x-'+d+'-'+(d+2)+'-'+(d+1)+'-'+(d+2);
   }
-  var out = "";
-  for (var m = 0; m < blocks.length; m += perRow) {
-    var sl = blocks.slice(m, m + perRow), hdr = "Mes. " + (m + 1) + "-" + (m + sl.length) + " : ";
-    for (var h = 0; h < sl.length; h++) hdr += sl.slice(h).shift().name + (h < sl.length - 1 ? " | " : "");
-    out += hdr + "\n";
-    for (var r = 0; r < 6; r++) {
-      var rs = strNames.slice(r).shift();
-      for (var b = 0; b < sl.length; b++) rs += sl.slice(b).shift().lines.slice(r).shift() + "|";
-      out += rs + "\n";
-    }
-    out += "\n";
-  }
-  return out;
+  var useE = (altPos === 1) ? (rE <= 7) : (rE <= 4);
+  if (useE && SHAPES_E[qual]) return SHAPES_E[qual];
+  return SHAPES_A[qual] || SHAPES_A[''];
 }
 function buildFretboard(title, scaleNotes, tonic) {
   var tIdx = NOTES.indexOf(norm(tonic)), W = 940, H = 195, x0 = 42, y0 = 26, fw = 56, sh = 26;
@@ -149,14 +159,34 @@ function buildFretboard(title, scaleNotes, tonic) {
       for (var n = 0; n < scaleNotes.length; n++) if (norm(scaleNotes.slice(n).shift()) === nn) inS = true;
       if (inS) {
         var diff = (NOTES.indexOf(nn) - tIdx + 12) % 12, col = "#475569", lbl = nn;
-        if (diff === 0) { col = "#dc2626"; lbl = "R"; } else if (diff === 3 || diff === 4) { col = "#0284c7"; lbl = "3"; } else if (diff === 7) { col = "#059669"; lbl = "5"; } else if (diff === 10 || diff === 11) { col = "#d97706"; lbl = "7"; }
+        if (diff === 0) { col = "#dc2626"; lbl = "R"; }
+        else if (diff === 3 || diff === 4) { col = "#0284c7"; lbl = "3"; }
+        else if (diff === 7) { col = "#059669"; lbl = "5"; }
+        else if (diff === 10 || diff === 11) { col = "#d97706"; lbl = "7"; }
+        else if (diff === 2) { col = "#7c3aed"; lbl = "9"; }
+        else if (diff === 5) { col = "#db2777"; lbl = "11"; }
+        else if (diff === 9) { col = "#0d9488"; lbl = "13"; }
         var cx = (fr === 0) ? (x0 - 12) : (x0 + (fr - 0.5) * fw);
-        svg += '<circle cx="' + cx + '" cy="' + sy + '" r="10.5" fill="' + col + '" stroke="#fff" stroke-width="1.5"/><text x="' + cx + '" y="' + (sy + 4) + '" fill="#fff" font-size="11" font-weight="bold" text-anchor="middle">' + lbl + '</text>';
+        svg += '<circle cx="' + cx + '" cy="' + sy + '" r="10.5" fill="' + col + '" stroke="#fff" stroke-width="1.5"/><text x="' + cx + '" y="' + (sy + 4) + '" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">' + lbl + '</text>';
       }
     }
   }
   svg += '</svg>';
   return '<div style="background:#0f172a;padding:10px;border-radius:10px;margin-bottom:10px;border:1px solid #334155;"><div style="font-size:13px;font-weight:bold;color:#38bdf8;margin-bottom:6px;">' + title + '</div><div style="overflow-x:auto;">' + svg + '</div></div>';
+}
+function buildMarkovProg(baseDegs, bars) {
+  var nextMap = {
+    1: new Array(4, 6, 2, 5, 3), 2: new Array(5, 7, 4, 1), 3: new Array(6, 4, 2),
+    4: new Array(5, 1, 2, 6, 7), 5: new Array(1, 6, 3, 4), 6: new Array(2, 4, 5, 3), 7: new Array(1, 3, 6)
+  };
+  var seq = new Array(), cur = baseDegs.slice(0).shift() || 1;
+  for (var i = 0; i < bars; i++) {
+    if (i < baseDegs.length && Math.random() > 0.45) cur = baseDegs.slice(i).shift();
+    else if (i === bars - 1) cur = (Math.random() > 0.35) ? 5 : 4;
+    else if (i > 0) cur = pickRandom(nextMap[cur] || new Array(1, 4, 5));
+    seq.push(cur);
+  }
+  return seq;
 }
 function genProg(rnd) {
   if (rnd) {
@@ -178,30 +208,37 @@ function genProg(rnd) {
   if (patObj.bpm) { progBpm = patObj.bpm; if (!aMode) { bpm = progBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; } }
   var activeMode = (mSel === 'auto') ? patObj.mode : (mSel === 'major' ? 'ionian' : (mSel === 'minor' ? 'aeolian' : (mSel === 'modal' ? 'dorian' : 'blues')));
   var kd = buildDynamicKey(k, activeMode, lvlVal), gObj = GUITARS[instKey] || GUITARS.strat;
-  var baseDegs = patObj.deg.slice(0), f1 = baseDegs.slice(0).shift();
-  var variants = new Array(baseDegs, new Array(f1, 6, 2, 5), new Array(f1, 4, 6, 5), new Array(f1, 3, 4, 5), new Array(2, 5, f1, 6));
-  var chosenSeq = pickRandom(variants), altPos = Math.random() > 0.5;
-  var cHtml = '', chObjs = new Array(), seen = {};
+  var chosenSeq = buildMarkovProg(patObj.deg, bars);
+  var altPos = Math.floor(Math.random() * 3), cHtml = '', chObjs = new Array(), seen = {}, harmTag = "Diatonique";
   curProgRoots = new Array();
   for (var b = 0; b < bars; b++) {
-    var deg = String(chosenSeq.slice(b % chosenSeq.length).shift());
-    var baseC = kd.ch[deg] || kd.ch['1'];
-    var rn = baseC.n.match(/^[A-G][#b]?/).toString(), qual = baseC.n.replace(rn, '');
+    var deg = String(chosenSeq.slice(b).shift()), baseC = kd.ch[deg] || kd.ch['1'];
+    var rn = baseC.n.match(/^[A-G][#b]?/).toString(), qual = baseC.n.replace(rn, ''), lblDeg = "Degré " + deg;
+    if (lvlVal !== 'deb' && b > 0 && b < bars - 1 && Math.random() > 0.78) {
+      var rIdx = NOTES.indexOf(norm(rn));
+      if (patObj.groove === 'jazz' || patObj.groove === 'bossa') {
+        rn = NOTES.slice((rIdx + 1) % 12).shift(); qual = (lvlVal === 'adv') ? '7#11' : '7'; lblDeg = "Sub. Tritonique"; harmTag = "Substitutions Jazz";
+      } else if (deg === '4' && activeMode === 'ionian') {
+        qual = (lvlVal === 'adv') ? 'm6/9' : 'm6'; lblDeg = "Emprunt IVm"; harmTag = "Emprunt Modal";
+      } else if (deg === '6' && lvlVal === 'adv') {
+        qual = '7#9'; lblDeg = "Dom. Secondaire"; harmTag = "Dominantes Sec.";
+      }
+    }
     var rawF = getVariedChordShape(rn, qual, altPos);
     var shiftedF = rawF.split('-').map(function(v) { return (v === 'x') ? 'x' : String(parseInt(v, 10) + gObj.shift); }).join('-');
-    var c = { n: baseC.n, f: shiftedF }, an = anatomy(c.n);
+    var c = { n: rn + qual, f: shiftedF }, an = anatomy(c.n);
     chObjs.push(c); curProgRoots.push(norm(an.R));
-    if (!seen[deg]) {
-      seen[deg] = true;
-      cHtml += '<div class="chord-box"><small>Degré '+deg+'</small><strong>'+c.n+'</strong><div style="font-size:12px;">'+c.f+'</div><span class="deg d-R">R:'+an.R+'</span><span class="deg d-3">3:'+an.T+'</span><span class="deg d-5">5:'+an.Q+'</span><span class="deg d-7">7:'+an.S+'</span></div>';
+    if (!seen[c.n]) {
+      seen[c.n] = true;
+      cHtml += '<div class="chord-box"><small>'+lblDeg+'</small>'+buildChordDiagram(c.n, c.f)+'<div style="font-size:11px;color:#94a3b8;">'+c.f+'</div><span class="deg d-R">R:'+an.R+'</span><span class="deg d-3">3:'+an.T+'</span><span class="deg d-5">5:'+an.Q+'</span><span class="deg d-7">7:'+an.S+'</span></div>';
     }
   }
   lastProgState = { chObjs: chObjs, lvlLabel: lvlLabel, groove: patObj.groove };
   var tab = buildFullWidthTab(chObjs, lvlLabel, patObj.groove);
   curItem = {title: patObj.name + ' en ' + k + ' (' + bars + ' mes.)', meta: gObj.name + ' • ' + kd.modeLabel + ' • ' + lvlLabel, tab: tab, tip: gObj.tip};
-  var h = '<div class="card"><span class="badge">'+patObj.name+'</span><span class="badge">'+kd.modeLabel+'</span><span class="badge">'+bars+' mes.</span><span class="badge">'+gObj.name+'</span><h2>'+patObj.name+' ('+k+' — '+kd.modeLabel+')</h2>';
-  h += '<h3>1. Accords & Notes Cibles</h3><div>'+cHtml+'</div><h3>2. Tablature Complète ('+bars+' Mesures)</h3><div class="tab">'+tab+'</div>';
-  h += buildFretboard('Gamme : ' + k + ' ' + kd.modeLabel, kd.scaleNotes, k);
+  var h = '<div class="card"><span class="badge">'+patObj.name+'</span><span class="badge">'+kd.modeLabel+'</span><span class="badge">'+harmTag+'</span><span class="badge">'+gObj.name+'</span><h2>'+patObj.name+' ('+k+' — '+kd.modeLabel+')</h2>';
+  h += '<h3>1. Diagrammes & Harmonie ('+bars+' Mesures)</h3><div>'+cHtml+'</div><h3>2. Tablature Complète</h3><div class="tab">'+tab+'</div>';
+  h += buildFretboard('Gamme : ' + k + ' ' + kd.modeLabel + ' (R, 3, 5, 7, 9, 11, 13)', kd.scaleNotes, k);
   h += buildFretboard('Pentatonique / Blues de ' + k, kd.blues, k);
   h += '<div class="tone-tip">🎸 <strong>Réglage '+gObj.name+' :</strong> '+gObj.tip+'</div></div>';
   document.getElementById('prog-res').innerHTML = h;
@@ -232,15 +269,20 @@ function genExo(rnd) {
     else if (th === "Slide & Open Tuning") { fing = "Main gauche : Bottleneck sur annulaire/auriculaire, index étouffe derrière"; tip = "Placez le tube pile au-dessus de la frette métallique (pas au milieu de la case)."; eL+="-----------------|"; bL+="-"+(f+sh)+"/"+(f3+sh)+"~--"+(f4+sh)+"-"+(f2+sh)+"~-|"; gL+="-"+(f+sh)+"/"+(f3+sh)+"---"+(f4+sh)+"-"+(f2+sh)+"--|"; dL+="-----------------|"; aL+="-----------------|"; EL+="-----------------|"; }
     else { fing = "Pouce droit (slap temps 2 & 4) + Doigts i-m-a sur accords enrichis"; tip = "Frappez sèchement les cordes avec la tranche du pouce droit sur les temps 2 et 4."; eL+="---"+(f2+sh)+"--x--"+(f4+sh)+"--x-|"; bL+="---"+(f2+sh)+"--x--"+(f3+sh)+"--x-|"; gL+="---"+(f+sh)+"---x--"+(f2+sh)+"--x-|"; dL+="-----------------|"; aL+="-"+(f+sh)+"-------"+(f+sh)+"-----|"; EL+="-----------------|"; }
   }
-  exoBpm = (lvl === "Débutant") ? 70 : (lvl === "Intermédiaire" ? 90 : 115);
+ exoBpm = (lvl === "Débutant") ? 70 : (lvl === "Intermédiaire" ? 90 : 115);
   if (!aMode) { bpm = exoBpm; document.getElementById("bpm-lbl").textContent = bpm + " BPM"; }
   var rootNote = NOTES.slice((4 + f) % 12).shift(), fifthNote = NOTES.slice((4 + f + 7) % 12).shift();
-  var qualExo = (lvl === "Débutant") ? "m" : ((th === "Bends & Vibrato" || th === "Double-Stops" || th === "Slide & Open Tuning") ? "9" : "m9");
-  var qualFifth = (lvl === "Débutant") ? "" : "13";
-  var c1F = getVariedChordShape(rootNote, qualExo, false), c2F = getVariedChordShape(fifthNote, qualFifth, true);
+  var qualExo = (lvl === "Débutant") ? "m" : ((th === "Bends & Vibrato" || th === "Double-Stops" || th === "Slide & Open Tuning") ? "9" : "m11");
+  var qualFifth = (lvl === "Débutant") ? "7" : "13b9";
+  var c1F = getVariedChordShape(rootNote, qualExo, 0), c2F = getVariedChordShape(fifthNote, qualFifth, 1);
   var an1 = anatomy(rootNote + qualExo), an2 = anatomy(fifthNote + qualFifth);
   curProgRoots = new Array(norm(rootNote), norm(fifthNote));
-  var chordCards = '<div class="chord-box"><small>Accord Tonique</small><strong>' + rootNote + qualExo + '</strong><div style="font-size:12px;">' + c1F + '</div><span class="deg d-R">R:' + an1.R + '</span><span class="deg d-3">3:' + an1.T + '</span><span class="deg d-5">5:' + an1.Q + '</span></div><div class="chord-box"><small>Accord Relance</small><strong>' + fifthNote + qualFifth + '</strong><div style="font-size:12px;">' + c2F + '</div><span class="deg d-R">R:' + an2.R + '</span><span class="deg d-3">3:' + an2.T + '</span><span class="deg d-5">5:' + an2.Q + '</span></div>';
+  var chordCards =
+    '<div class="chord-box"><small>Accord Tonique</small>' + buildChordDiagram(rootNote + qualExo, c1F) + '<div style="font-size:11px;color:#94a3b8;">' + c1F + '</div><span class="deg d-R">R:' + an1.R + '</span><span class="deg d-3">3:' + an1.T + '</span><span class="deg d-5">5:' + an1.Q + '</span></div>' +
+    '<div class="chord-box"><small>Accord Relance</small>' + buildChordDiagram(fifthNote + qualFifth, c2F) + '<div style="font-size:11px;color:#94a3b8;">' + c2F + '</div><span class="deg d-R">R:' + an2.R + '</span><span class="deg d-3">3:' + an2.T + '</span><span class="deg d-5">5:' + an2.Q + '</span></div>';
+  var rIdxEx = NOTES.indexOf(norm(rootNote)), ivsEx = (qualExo === "9") ? new Array(0,2,4,7,9,10) : new Array(0,2,3,5,7,9,10);
+  var exoNotes = new Array();
+  for (var nEx = 0; nEx < ivsEx.length; nEx++) exoNotes.push(NOTES.slice((rIdxEx + ivsEx[nEx]) % 12).shift());
   var rawArr = new Array(eL, bL, gL, dL, aL, EL), barsSplit = rawArr.map(function(ln) { return ln.split("|"); }), aligned = new Array("", "", "", "", "", "");
   for (var col = 0; col < 5; col++) {
     var maxLen = 0;
@@ -249,7 +291,14 @@ function genExo(rnd) {
   }
   var tab = "Mes. 1           | Mes. 2 (+2)      | Mes. 3 (+3)      | Mes. 4 (Résol.)\n" + aligned.join("\n");
   curItem = {title: th + " en Pos. " + f + " (" + exoBpm + " BPM)", meta: inst + " • " + lvl + " • " + exoBpm + " BPM", tab: tab, tip: tip};
-  document.getElementById("exo-res").innerHTML = '<div class="card"><span class="badge">' + th + '</span><span class="badge">' + inst + '</span><span class="badge">' + lvl + '</span><span class="badge">' + exoBpm + ' BPM</span><h2>' + th + ' — Étude Complète 4 Mesures (Pos. ' + f + ')</h2><h3>1. Accords d\'Accompagnement (Tonalité de ' + rootNote + ')</h3><div>' + chordCards + '</div><p style="font-size:12px;color:#0284c7;font-weight:bold;margin:8px 0;">🖐️ ' + fing + '</p><h3>2. Tablature de l\'Étude</h3><div class="tab">' + tab + '</div><div class="tone-tip">💡 ' + tip + '</div></div>';
+  document.getElementById("exo-res").innerHTML =
+    '<div class="card"><span class="badge">' + th + '</span><span class="badge">' + inst + '</span><span class="badge">' + lvl + '</span><span class="badge">' + exoBpm + ' BPM</span>' +
+    '<h2>' + th + ' — Étude Complète 4 Mesures (Pos. ' + f + ')</h2>' +
+    '<h3>1. Diagrammes & Accords de l\'Étude (Tonalité de ' + rootNote + ')</h3><div>' + chordCards + '</div>' +
+    '<p style="font-size:12px;color:#0284c7;font-weight:bold;margin:8px 0;">🖐️ ' + fing + '</p>' +
+    '<h3>2. Tablature de l\'Étude</h3><div class="tab">' + tab + '</div>' +
+    buildFretboard('3. Manche des Notes à Jouer — ' + rootNote + ' (R, 3, 5, 7, 9, 11, 13)', exoNotes, rootNote) +
+    '<div class="tone-tip">💡 ' + tip + '</div></div>';
 }
 var aCtx = null, aMode = null, aInt = null, bpm = 90, step = 0, sInt = null, refOsc = null, tunAnim = null;
 function initACtx() { if (!aCtx) aCtx = new (window.AudioContext || window.webkitAudioContext)(); if (aCtx.state === 'suspended') aCtx.resume(); }
