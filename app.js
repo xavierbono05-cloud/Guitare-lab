@@ -168,7 +168,6 @@ function buildChordDiagram(name, shape) {
   svg += '</svg>';
   return svg;
 }
-
 function buildFretboard(title, scaleNotes, tonic) {
   var tIdx = NOTES.indexOf(norm(tonic)), W = 940, H = 195, x0 = 42, y0 = 26, fw = 56, sh = 26;
   var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;background:#1e1b18;border-radius:8px;border:1px solid #475569;">';
@@ -429,4 +428,3 @@ function buildAllUI() {
 var lastW = window.innerWidth;
 window.onresize = function() { if (window.innerWidth === lastW) return; lastW = window.innerWidth; if (lastProgState && document.getElementById("p-prog").className.indexOf("active") !== -1) { var tabEl = document.querySelector("#prog-res .tab"); if (tabEl) tabEl.textContent = buildFullWidthTab(lastProgState.chObjs, lastProgState.lvlLabel, lastProgState.groove); } };
 buildAllUI(); initTunerUI(); renderFavs(); genProg(false); genExo(false);
-
