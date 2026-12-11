@@ -3,7 +3,7 @@ import { profileFor, findVoicings, voiceProgression } from './voicings.js';
 import { generate, METHODS } from './harmony.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
 import * as audio from './audio.js';
-import { chordDiagram, fretboard, roleColor } from './svg.js';
+import { chordDiagram, fretboard, roleColor, DEG_LEGEND } from './svg.js';
 import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './exercises.js';
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
@@ -15,22 +15,37 @@ const rnd = a => a[Math.floor(Math.random() * a.length)];
 
 // ------------------------------------------------------------ Données des guitares et styles
 const GUITARS = {
-  acoustic: { name:'Folk', icon:'🪕', full:'Guitare folk', styles:['pop','ballade','fingerstyle','rock','blues','reggae'] },
-  nylon:    { name:'Classique', icon:'🎼', full:'Guitare classique (nylon)', styles:['bossa','flamenco','fingerstyle','jazz','ballade'] },
-  strat:    { name:'Strat', icon:'⚡', full:'Électrique type Strat', styles:['funk','blues','rock','neosoul','reggae','pop'] },
-  lespaul:  { name:'Les Paul', icon:'🔥', full:'Électrique type Les Paul', styles:['rock','blues','jazz','neosoul'] }
+  acoustic: { name:'Folk', icon:'🪕', full:'Guitare folk', styles:['pop','ballade','fingerstyle','country','celtic','rock','blues','reggae','chanson','gospel','cinema'] },
+  nylon:    { name:'Classique', icon:'🎼', full:'Guitare classique (nylon)', styles:['bossa','flamenco','latin','fingerstyle','manouche','jazz','ballade','cinema','chanson'] },
+  strat:    { name:'Strat', icon:'⚡', full:'Électrique type Strat', styles:['funk','blues','rock','neosoul','gospel','reggae','afro','lofi','pop','country','punk'] },
+  lespaul:  { name:'Les Paul', icon:'🔥', full:'Électrique type Les Paul', styles:['rock','metal','blues','punk','jazz','neosoul','lofi','cinema'] }
 };
 const STYLES = {
   pop:{ name:'Pop / Folk', bpm:96 }, rock:{ name:'Rock', bpm:112 }, blues:{ name:'Blues', bpm:84 }, funk:{ name:'Funk', bpm:100 },
   jazz:{ name:'Jazz', bpm:120 }, bossa:{ name:'Bossa nova', bpm:128 }, neosoul:{ name:'Néo-soul / R&B', bpm:76 },
-  reggae:{ name:'Reggae', bpm:80 }, flamenco:{ name:'Flamenco / Rumba', bpm:104 }, ballade:{ name:'Ballade', bpm:70 }, fingerstyle:{ name:'Fingerstyle', bpm:88 }
+  reggae:{ name:'Reggae', bpm:80 }, flamenco:{ name:'Flamenco / Rumba', bpm:104 }, ballade:{ name:'Ballade', bpm:70 }, fingerstyle:{ name:'Fingerstyle', bpm:88 },
+  country:{ name:'Country / Americana', bpm:108 }, gospel:{ name:'Gospel / Soul', bpm:72 }, metal:{ name:'Metal', bpm:130 }, punk:{ name:'Punk / Pop-punk', bpm:160 },
+  manouche:{ name:'Jazz manouche', bpm:150 }, celtic:{ name:'Celtique / Irlandais', bpm:110 }, latin:{ name:'Latin (son, boléro)', bpm:96 },
+  lofi:{ name:'Lo-fi / Hip-hop', bpm:78 }, cinema:{ name:'Musique de film', bpm:70 }, afro:{ name:'Afro / Highlife', bpm:112 }, chanson:{ name:'Chanson française', bpm:92 }
+};
+// Influences : à écouter pour entendre le style (repères, pas une liste exhaustive)
+const INFL = {
+  pop:'The Beatles, Ed Sheeran, Coldplay, Taylor Swift', rock:'AC/DC, Led Zeppelin, Foo Fighters, Arctic Monkeys', blues:'B.B. King, Stevie Ray Vaughan, Muddy Waters, Gary Clark Jr.',
+  funk:'Nile Rodgers (Chic), James Brown, Prince, Vulfpeck', jazz:'Wes Montgomery, Joe Pass, Jim Hall, Pat Metheny', bossa:'João Gilberto, Antônio Carlos Jobim, Baden Powell',
+  neosoul:'D\'Angelo, Erykah Badu, John Mayer, Tom Misch', reggae:'Bob Marley, Peter Tosh, Toots & the Maytals', flamenco:'Paco de Lucía, Gipsy Kings, Vicente Amigo',
+  ballade:'Eric Clapton (Tears in Heaven), Radiohead, Adele', fingerstyle:'Tommy Emmanuel, Chet Atkins, Sungha Jung, Andy McKee',
+  country:'Johnny Cash, Brad Paisley, Chris Stapleton, Willie Nelson', gospel:'Aretha Franklin, Ray Charles, Kirk Franklin, Cory Henry',
+  metal:'Metallica, Iron Maiden, Black Sabbath, Gojira', punk:'Ramones, Green Day, Blink-182, The Clash', manouche:'Django Reinhardt, Biréli Lagrène, Stochelo Rosenberg',
+  celtic:'The Chieftains, Dougie MacLean, Tony McManus, The Dubliners', latin:'Buena Vista Social Club, Compay Segundo, Santana',
+  lofi:'Nujabes, J Dilla, Tom Misch, chaînes lo-fi', cinema:'Hans Zimmer, Gustavo Santaolalla, Ennio Morricone', afro:'Fela Kuti, Ali Farka Touré, Vampire Weekend, Tinariwen',
+  chanson:'Georges Brassens, Serge Gainsbourg, Francis Cabrel, Vianney'
 };
 // Conseils de son selon guitare + style
 const SOUND = {
-  acoustic: { _:'Attaquez près de la rosace pour un son chaud, vers le chevalet pour plus de précision.', rock:'Médiator moyen, grattés appuyés, laissez sonner les cordes à vide.', blues:'Jouez au pouce et étouffez légèrement les basses avec la paume.', reggae:'Accords très courts : relâchez la main gauche juste après chaque coup.' },
-  nylon:    { _:'Jouez aux doigts (p-i-m-a), avec la pulpe et un peu d\'ongle.', bossa:'Pouce doux et régulier, doigts légèrement plus forts pour les accords syncopés.', flamenco:'Attaque près du chevalet pour plus de mordant, rasgueados avec les ongles.', jazz:'Son rond : jouez près de la touche.' },
-  strat:    { _:'Position 2 ou 4 du sélecteur (micros combinés) pour le son « cristallin ».', funk:'Position 4, un peu de compression, médiator fin : cocottes sèches.', blues:'Micro manche, légère saturation, attaque au doigt ou médiator.', rock:'Micro chevalet avec saturation moyenne.', neosoul:'Micro manche, son clair, un peu de chorus et de réverbe.', reggae:'Micro chevalet, son clair et brillant, accords courts.', pop:'Position 2, son clair légèrement compressé.' },
-  lespaul:  { _:'Micro manche pour un son velouté, chevalet pour le crunch.', rock:'Micro chevalet, saturation : préférez les power chords, ils restent clairs.', blues:'Micro manche, saturation légère, potentiomètre de tonalité vers 7.', jazz:'Micro manche, tonalité à 4-5 : son chaud et rond.', neosoul:'Micro manche en son clair, volume de la guitare un peu baissé.' }
+  acoustic: { _:'Attaquez près de la rosace pour un son chaud, vers le chevalet pour plus de précision.', rock:'Médiator moyen, grattés appuyés, laissez sonner les cordes à vide.', blues:'Jouez au pouce et étouffez légèrement les basses avec la paume.', reggae:'Accords très courts : relâchez la main gauche juste après chaque coup.', country:'Médiator, basse alternée bien nette et grattés légers sur les aigus (« boom-chick »).', celtic:'Accordage standard ici, mais laissez sonner les cordes à vide comme des bourdons.', gospel:'Grattés amples et pleins, accent sur 2 et 4 comme les claquements de mains.' },
+  nylon:    { _:'Jouez aux doigts (p-i-m-a), avec la pulpe et un peu d\'ongle.', bossa:'Pouce doux et régulier, doigts légèrement plus forts pour les accords syncopés.', flamenco:'Attaque près du chevalet pour plus de mordant, rasgueados avec les ongles.', jazz:'Son rond : jouez près de la touche.', manouche:'Normalement sur guitare Selmer à cordes métal ; sur nylon, attaquez fort au médiator pour la « pompe ».', latin:'Pouce sur les basses, accords courts et syncopés (montuno).' },
+  strat:    { _:'Position 2 ou 4 du sélecteur (micros combinés) pour le son « cristallin ».', funk:'Position 4, un peu de compression, médiator fin : cocottes sèches.', blues:'Micro manche, légère saturation, attaque au doigt ou médiator.', rock:'Micro chevalet avec saturation moyenne.', neosoul:'Micro manche, son clair, un peu de chorus et de réverbe.', reggae:'Micro chevalet, son clair et brillant, accords courts.', pop:'Position 2, son clair légèrement compressé.', afro:'Son très clair, micro chevalet ou position 4, notes piquées et répétées.', lofi:'Micro manche, tonalité baissée, chorus léger : son feutré.', gospel:'Son clair, micro manche, un peu de réverbe.', country:'Micro chevalet, son clair et claquant (« twang »).', punk:'Micro chevalet, saturation franche, power chords en aller simple.' },
+  lespaul:  { _:'Micro manche pour un son velouté, chevalet pour le crunch.', rock:'Micro chevalet, saturation : préférez les power chords, ils restent clairs.', blues:'Micro manche, saturation légère, potentiomètre de tonalité vers 7.', jazz:'Micro manche, tonalité à 4-5 : son chaud et rond.', neosoul:'Micro manche en son clair, volume de la guitare un peu baissé.', metal:'Micro chevalet, forte saturation, médiums creusés, palm mute serré.', punk:'Micro chevalet, saturation, tout en coups vers le bas.', cinema:'Son clair, beaucoup de réverbe et un peu de delay : laissez respirer.', lofi:'Micro manche, son clair, tonalité vers 4.' }
 };
 const FN_S = { x:'Chromatique', T:'Tonique', SD:'Sous-dom.', D:'Dominante', sec:'Dom. sec.', tri:'Tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-R.', pass:'Passage', blues:'Blues' };
 const FN = { x:'Hors tonalité', T:'Tonique', SD:'Sous-dominante', D:'Dominante', sec:'Dom. secondaire', tri:'Subst. tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-riemannien', pass:'Passage', blues:'Blues' };
@@ -63,7 +78,7 @@ function renderSettings() {
   if (S.pattern !== 'auto' && !pats.find(p => p.id === S.pattern)) S.pattern = 'auto';
   $('#pattern').innerHTML = `<option value="auto">Variée (au hasard)</option>` + pats.map(p => `<option value="${p.id}" ${S.pattern === p.id ? 'selected' : ''}>${p.name}</option>`).join('');
   const snd = SOUND[S.guitar];
-  $('#gtip').innerHTML = `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
+  $('#gtip').innerHTML = `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}<br><span class="small">🎧 À écouter : ${INFL[S.style] || ''}</span>` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
   $('#top-sub').innerHTML = `${GUITARS[S.guitar].name} · ${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]}`;
   const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n;
   $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt} · ${S.nbars} mes.`;
@@ -88,7 +103,11 @@ function chooseKey(prog) {
   let pool;
   if (prog.scale === 'phrygDom') pool = [4, 9, 11]; // Mi, La, Si : cordes à vide
   else if (S.guitar === 'acoustic' || S.level === 'deb') pool = minor ? [9, 4, 2] : [0, 7, 2, 9, 4];
-  else if (S.style === 'jazz' || S.style === 'bossa') pool = minor ? [2, 7, 0, 5] : [5, 10, 0, 3, 7];
+  else if (S.style === 'metal') pool = minor ? [4, 2, 9] : [4, 9];
+  else if (S.style === 'manouche') pool = minor ? [2, 9, 7, 0] : [7, 2, 10, 0];
+  else if (S.style === 'celtic' || S.style === 'country') pool = minor ? [9, 4, 2] : [7, 2, 9, 4, 0];
+  else if (S.style === 'gospel') pool = minor ? [5, 0, 7] : [8, 3, 10, 1, 5];
+  else if (['jazz', 'bossa', 'lofi', 'neosoul'].includes(S.style)) pool = minor ? [2, 7, 0, 5] : [5, 10, 0, 3, 7];
   else if (S.style === 'blues' || S.style === 'rock' || S.style === 'funk') pool = minor ? [9, 4, 2, 7] : [4, 9, 7, 2, 0];
   else pool = minor ? [9, 4, 2, 7, 0, 11] : [0, 7, 2, 9, 4, 5];
   return rnd(pool);
@@ -101,6 +120,7 @@ function adaptQuality(q) {
   let r = simplify(q, S.level);
   if (S.level === 'adv') r = enrich(r, S.style);
   if (S.guitar === 'lespaul' && S.style === 'rock' && S.level !== 'adv' && ['', 'm', 'maj7', 'm7'].includes(r)) r = '5';
+  if (['metal', 'punk'].includes(S.style) && S.guitar !== 'nylon' && ['', 'm', 'maj7', 'm7', '7', 'sus4', 'sus2'].includes(r)) r = '5';
   if (S.level === 'deb' && r === 'dim') r = 'm'; // accord diminué : remplacé par mineur (plus simple) — signalé dans l'explication
   return r;
 }
@@ -117,8 +137,9 @@ function buildSong(prog, keyPc, patternId) {
   const chords = [];
   prog.bars.forEach((bar, bi) => bar.forEach((c, k) => {
     const root = mod12(keyPc + c.off);
-    const q = prog.method === 'custom' ? c.q : adaptQuality(c.q);
-    chords.push(Object.assign({}, c, { root, q, origQ: c.q, bar: bi, half: bar.length > 1 ? k : -1,
+    const q = prog.method === 'custom' || (prog.method === 'cliche' && S.level !== 'deb') ? c.q : (prog.method === 'cliche' ? (c.q === 'aug' || c.q === 'mMaj7' ? c.q : adaptQuality(c.q)) : adaptQuality(c.q));
+    const fl = prog.method === 'custom' ? !!c.flatSpelled || (flat && !c.src?.includes('#')) : spellFlat(c.off, q, flat);
+    chords.push(Object.assign({}, c, { root, q, fl, origQ: c.q, bar: bi, half: bar.length > 1 ? k : -1,
       name: c.src && prog.method === 'custom' ? c.src : noteName(root, spellFlat(c.off, q, flat)) + displayQ(q), rn: roman(c.off, q) }));
   }));
   const vs = voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
@@ -166,7 +187,7 @@ function renderSong() {
   const scaleK = scaleForProgression(s);
   const barsHtml = s.bars.map((b, bi) => `<div class="bar dg ${b.chords.length > 1 ? 'two' : ''}" data-bar="${bi}"><span class="n">${bi + 1}</span>${b.chords.map(c => {
     const idx = s.chords.indexOf(c);
-    return `<button class="ch" data-i="${idx}" aria-label="Explorer ${esc(c.name)}"><span class="s">${esc(c.name)}</span>${c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: s.flat }) : ''}<span class="meta"><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN_S[c.fn] || c.fn}</span></span></button>`;
+    return `<button class="ch" data-i="${idx}" aria-label="Explorer ${esc(c.name)}"><span class="s">${esc(c.name)}</span>${c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? s.flat }) : ''}<span class="meta"><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN_S[c.fn] || c.fn}</span></span></button>`;
   }).join('')}</div>`).join('');
   // tablature : 2 mesures par ligne
   const lines = [];
@@ -178,7 +199,7 @@ function renderSong() {
   const scaleHtml = scaleK ? `<div class="card"><h2>🎶 Gamme pour improviser sur toute la grille</h2>
       <p><b>${noteName(s.key, s.flat)} ${SCALES[scaleK].name}</b> : ${SCALES[scaleK].iv.map(i => noteName(s.key + i, s.flat)).join(' – ')}</p>
       <div class="fbw">${fretboard(s.key, SCALES[scaleK].iv, { flat: s.flat })}</div>
-      <p class="muted small">Les ronds clairs sont la tonique. Chaque note indique son degré dans la gamme (R = tonique, b3 = tierce mineure…).</p>
+      ${degLegend()}
       <div class="btns"><button class="btn sec sm" id="play-scale">🔊 Écouter la gamme</button></div></div>`
     : `<div class="card"><h2>🎶 Improviser</h2><p>Ici la tonalité change à chaque accord : improvisez avec les notes de chaque accord (voir le détail de chaque accord, gamme conseillée).</p></div>`;
 
@@ -203,7 +224,7 @@ function renderSong() {
         <button class="btn sec sm" id="b-rhy">🥁 Autre rythmique</button>
         <button class="btn sec sm" id="b-save">⭐ Sauvegarder</button>
         <button class="btn sec sm" id="b-img">🖼 Image</button>
-        <button class="btn sec sm" id="b-print">🖨 PDF / Imprimer</button>
+        <button class="btn sec sm" id="b-pdf">📄 PDF</button>
       </div>
     </div>
     <div class="card">
@@ -220,7 +241,7 @@ function renderSong() {
   $('#b-var').onclick = () => newSong();
   $('#b-rhy').onclick = () => { const p = song.pattern; song = buildSong(song.prog, song.key); if (song.pattern.id === p.id) toast('Un seul motif disponible à ce niveau'); renderSong(); };
   $('#b-save').onclick = saveFav;
-  $('#b-print').onclick = () => window.print();
+  $('#b-pdf').onclick = exportPdf;
   $('#b-img').onclick = exportImage;
   $('#b-stage').onclick = openStage;
   const ps = $('#play-scale');
@@ -230,6 +251,9 @@ function renderSong() {
   renderExercises();
 }
 
+function degLegend() {
+  return `<div class="legend">${DEG_LEGEND.map(([l, c, n]) => `<span><i style="background:${c}"></i>${l} ${n}</span>`).join('')}</div><p class="muted small">Chaque note indique son degré dans la gamme (b3 = tierce mineure, b7 = septième mineure…). Les couleurs aident à repérer les mêmes degrés d'une position à l'autre.</p>`;
+}
 function subsHtml(c) {
   const i = song.chords.indexOf(c);
   const subs = substitutions(c, song.chords[(i + 1) % song.chords.length], song.flat);
@@ -248,17 +272,17 @@ function renderDetail() {
   const c = song.chords[selected];
   if (!c || !c.v) { $('#detail').innerHTML = ''; return; }
   const iv = CHORDS[c.q].iv;
-  const tones = iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${noteName(c.root + i, song.flat)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
+  const tones = iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${noteName(c.root + i, c.fl)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
   const code = ['sec','blues','tri'].includes(c.fn) ? (c.fn === 'tri' ? 'sec' : c.fn) : (song.scale === 'phrygDom' ? 'flam' : c.deg);
   const sk = scaleForChord(c.q, song.style === 'blues' && c.q.includes('7') ? 'blues' : code);
   const alts = findVoicings(c.root, c.q, profileFor(S.guitar, S.style, S.level, c.q), 5);
-  const altHtml = alts.map((v, i) => `<button data-a="${i}" class="${v.frets.join() === c.v.frets.join() ? 'on' : ''}">${chordDiagram(v.frets, c.root, c.q, { flat: song.flat })}</button>`).join('');
+  const altHtml = alts.map((v, i) => `<button data-a="${i}" class="${v.frets.join() === c.v.frets.join() ? 'on' : ''}">${chordDiagram(v.frets, c.root, c.q, { flat: c.fl ?? song.flat })}</button>`).join('');
   const prof = profileFor(S.guitar, S.style, S.level, c.q);
   const simplified = c.origQ !== c.q ? `<p class="muted small">Accord d'origine : ${noteName(c.root, song.flat)}${displayQ(c.origQ)} — simplifié pour votre niveau.</p>` : '';
   $('#detail').innerHTML = `
     <h2>${esc(c.name)} <span class="muted" style="font-size:.9rem">· ${esc(c.rn)} · ${CHORDS[c.q].name}</span></h2>
     <div class="detail">
-      <div>${chordDiagram(c.v.frets, c.root, c.q, { flat: song.flat })}</div>
+      <div>${chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? song.flat })}</div>
       <div>
         <span class="f f-${c.fn}" style="display:inline-block;padding:2px 8px;border-radius:6px;color:#fff;font-weight:800;font-size:.75rem">${FN[c.fn] || c.fn}</span>
         <p>${esc(c.why || '')}</p>
@@ -273,7 +297,7 @@ function renderDetail() {
     <div class="alts" id="alts">${altHtml}</div>
     <h3>Improviser sur cet accord : ${noteName(c.root, song.flat)} ${SCALES[sk].name}</h3>
     <div class="fbw">${fretboard(c.root, SCALES[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q })}</div>
-    <p class="muted small">En couleur : les notes de l'accord (rouge = fondamentale, bleu = tierce, vert = quinte, orange = septième, violet = extensions). En gris : les autres notes de la gamme.</p>`;
+    <p class="muted small">Cerclées de blanc : les notes de l'accord (rouge = fondamentale, bleu = tierce, vert = quinte, orange = septième, violet = extensions). Atténuées : les autres notes de la gamme, colorées selon leur degré.</p>`;
   $('#d-strum').onclick = () => audio.strumChord(c.v.frets, song.timbre);
   const n = song.chords.length;
   $('#d-prev').onclick = () => openSheet((selected - 1 + n) % n);
@@ -373,9 +397,9 @@ function nextChordAfter(bar, ci, from, to) {
 }
 function showStageChord(c, nx, bar) {
   $('#st-name').textContent = c.name;
-  $('#st-dg').innerHTML = c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: song.flat }) : '';
+  $('#st-dg').innerHTML = c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? song.flat }) : '';
   $('#st-nname').textContent = nx ? nx.name : '';
-  $('#st-ndg').innerHTML = nx && nx.v ? chordDiagram(nx.v.frets, nx.root, nx.q, { flat: song.flat }) : '';
+  $('#st-ndg').innerHTML = nx && nx.v ? chordDiagram(nx.v.frets, nx.root, nx.q, { flat: nx.fl ?? song.flat }) : '';
   $('#st-pos').textContent = `Mesure ${bar + 1} / ${song.bars.length}`;
   const m = $('.st-main'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
 }
@@ -416,12 +440,24 @@ function bindStage() {
   document.addEventListener('keydown', e => { if (!stageOpen) return; if (e.key === 'Escape') closeStage(); if (e.key === ' ') { e.preventDefault(); togglePlay(); } });
 }
 
-// ------------------------------------------------------------ Export en image
-function exportImage() {
+// ------------------------------------------------------------ Export (image et PDF)
+function sheetSVG() {
   const s = song;
   const cols = 4, cw = 250, ch = 290, pad = 40;
   const rows = Math.ceil(s.bars.length / cols);
-  const W = pad * 2 + cols * cw, H = 190 + rows * ch + 60;
+  const W = pad * 2 + cols * cw;
+  // tablature : 2 mesures par ligne
+  const tabLines = [];
+  for (let i = 0; i < s.bars.length; i += 2) {
+    const grp = s.bars.slice(i, i + 2);
+    tabLines.push(...renderTabLine(grp.map(b => b.guitarEv), s.pattern, grp.map(b => b.chords.map(c => c.name))).split('\n'), '');
+  }
+  const longest = Math.max(...tabLines.map(l => l.length), 1);
+  const fs = Math.min(17, Math.floor((W - pad * 2 - 40) / (longest * 0.61)));
+  const lh = Math.round(fs * 1.3);
+  const gridBottom = 170 + rows * ch;
+  const tabTop = gridBottom + 60;
+  const H = tabTop + 30 + tabLines.length * lh + 70;
   let cells = '';
   s.bars.forEach((b, i) => {
     const x = pad + (i % cols) * cw, y = 170 + Math.floor(i / cols) * ch;
@@ -433,12 +469,12 @@ function exportImage() {
       cells += `<text x="${cx + w / 2}" y="${y + 50}" fill="#eef2ff" font-size="${b.chords.length > 1 ? 22 : 28}" font-weight="800" text-anchor="middle">${esc(c.name)}</text>`;
       if (c.v) {
         const dw = Math.min(w - 10, 150), dh = dw * 1.2;
-        const svg = chordDiagram(c.v.frets, c.root, c.q, { flat: s.flat }).replace('<svg ', `<svg x="${cx + (w - dw) / 2}" y="${y + 62}" width="${dw}" height="${dh}" `);
-        cells += svg;
+        cells += chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? s.flat }).replace('<svg ', `<svg x="${cx + (w - dw) / 2}" y="${y + 62}" width="${dw}" height="${dh}" `);
       }
       cells += `<text x="${cx + w / 2}" y="${y + ch - 30}" fill="#94a3b8" font-size="15" text-anchor="middle">${esc(c.rn)}${b.chords.length > 1 ? '' : ' · ' + esc(FN_S[c.fn] || '')}</text>`;
     });
   });
+  const tab = tabLines.map((l, i) => `<text x="${pad + 20}" y="${tabTop + 40 + i * lh}" xml:space="preserve">${esc(l)}</text>`).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
     <style>.cd-fr{fill:#94a3b8;font-size:11px;font-weight:700}.cd-x{fill:#94a3b8;font-size:13px}.cd-l{fill:#fff;font-size:8px;font-weight:800}.cd-n{fill:#94a3b8;font-size:8.5px}</style>
     <rect width="100%" height="100%" fill="#0b1020"/>
@@ -446,25 +482,59 @@ function exportImage() {
     <text x="${pad}" y="112" fill="#38bdf8" font-size="21">${esc(keyLabel(s))} · ${esc(STYLES[s.style].name)} · ${esc(GUITARS[s.guitar].full)}</text>
     <text x="${pad}" y="144" fill="#94a3b8" font-size="18">${esc(methodName(s.method))} · rythmique : ${esc(s.pattern.name)} · ${bpm} BPM</text>
     ${cells}
-    <text x="${W - pad}" y="${H - 22}" fill="#5b6b8f" font-size="15" text-anchor="end">🎸 Guitare Lab</text></svg>`;
-  const img = new Image();
-  img.onload = () => {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    cv.getContext('2d').drawImage(img, 0, 0);
-    cv.toBlob(async blob => {
-      const name = (s.title + ' ' + keyLabel(s)).replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '-') + '.png';
-      const file = new File([blob], name, { type: 'image/png' });
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: s.title }); return; }
-      } catch (e) { if (e && e.name === 'AbortError') return; }
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      toast('Image enregistrée 🖼');
-    }, 'image/png');
-  };
-  img.onerror = () => toast('Export impossible sur ce navigateur');
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    <text x="${pad}" y="${tabTop + 8}" fill="#eef2ff" font-size="22" font-weight="800">Tablature · ${esc(s.pattern.name)}</text>
+    <rect x="${pad}" y="${tabTop + 18}" width="${W - pad * 2}" height="${tabLines.length * lh + 18}" rx="12" fill="#f8fafc"/>
+    <g fill="#0f172a" font-family="Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="${fs}" font-weight="700">${tab}</g>
+    <text x="${W - pad}" y="${H - 22}" fill="#5b6b8f" font-size="15" text-anchor="end">Guitare Lab</text></svg>`;
+  return { svg, W, H };
+}
+function sheetCanvas() {
+  return new Promise((res, rej) => {
+    const { svg, W, H } = sheetSVG();
+    const img = new Image();
+    img.onload = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(img, 0, 0); res(cv); };
+    img.onerror = rej;
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+function fileBase() { return (song.title + ' ' + keyLabel(song)).replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '-'); }
+async function deliver(blob, name, type) {
+  const file = new File([blob], name, { type });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: song.title }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Fichier enregistré');
+}
+async function exportImage() {
+  try { const cv = await sheetCanvas(); cv.toBlob(b => deliver(b, fileBase() + '.png', 'image/png'), 'image/png'); }
+  catch { toast('Export impossible sur ce navigateur'); }
+}
+// PDF minimal écrit à la main : une page à la taille de la feuille, avec l'image en JPEG
+async function exportPdf() {
+  try {
+    const cv = await sheetCanvas();
+    const jpg = await new Promise(r => cv.toBlob(b => b.arrayBuffer().then(r), 'image/jpeg', 0.92));
+    const jb = new Uint8Array(jpg);
+    const pw = 595, ph = Math.round(595 * cv.height / cv.width);
+    const enc = new TextEncoder();
+    const parts = [], offs = [];
+    let len = 0;
+    const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body(); push('\nendobj\n'); };
+    push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+    obj(3, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+    obj(4, () => { push(`<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jb.length} >>\nstream\n`); push(jb); push('\nendstream'); });
+    const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(5, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+    const xref = len;
+    push(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    deliver(new Blob(parts, { type: 'application/pdf' }), fileBase() + '.pdf', 'application/pdf');
+  } catch { toast('Export PDF impossible sur ce navigateur'); }
 }
 
 // ------------------------------------------------------------ Ma grille (accords tapés)
@@ -517,6 +587,7 @@ function renderExercises() {
     d.addEventListener('toggle', () => d.open && fill());
   });
 }
+let chTimer = null;
 function fillExercise(d, ex) {
   const body = d.querySelector('.body');
   const prog = getProgress()[ex.id] || {};
@@ -531,17 +602,23 @@ function fillExercise(d, ex) {
     const show = () => {
       const [a, b] = pairs[pi];
       body.innerHTML = `<h3>Paire ${pi + 1} / ${pairs.length}</h3><div class="row" style="justify-content:center;text-align:center">
-        <div style="flex:0 0 130px"><b>${esc(a.name)}</b>${chordDiagram(a.v.frets, a.root, a.q, { flat: song.flat })}</div>
-        <div style="flex:0 0 130px"><b>${esc(b.name)}</b>${chordDiagram(b.v.frets, b.root, b.q, { flat: song.flat })}</div></div>
+        <div style="flex:0 0 130px"><b>${esc(a.name)}</b>${chordDiagram(a.v.frets, a.root, a.q, { flat: a.fl ?? song.flat })}</div>
+        <div style="flex:0 0 130px"><b>${esc(b.name)}</b>${chordDiagram(b.v.frets, b.root, b.q, { flat: b.fl ?? song.flat })}</div></div>
         <div class="timer" id="ch-timer">1:00</div>
         <div class="btns" style="justify-content:center"><button class="btn" id="ch-go">⏱ Démarrer 1 minute</button><button class="btn sec" id="ch-next">Paire suivante →</button></div>
         <div class="row" style="margin-top:10px"><input type="number" id="ch-n" min="0" max="200" placeholder="Nombre de changements"><button class="btn ok" id="ch-save" style="flex:0 0 auto">Enregistrer</button></div>
         <p class="muted small">Astuce : cherchez le doigt « pivot » qui reste sur la même case entre les deux accords.</p>`;
       body.querySelector('#ch-next').onclick = () => { pi = (pi + 1) % pairs.length; show(); };
-      body.querySelector('#ch-go').onclick = e => {
-        let left = 60; const el = body.querySelector('#ch-timer'); e.target.disabled = true;
-        audio.ensureCtx();
-        const iv = setInterval(() => { left--; el.textContent = `0:${String(left).padStart(2, '0')}`; if (left <= 0) { clearInterval(iv); el.textContent = 'Stop !'; audio.playMidiSeq([76, 81], 'strat', 0.15); e.target.disabled = false; } }, 1000);
+      const go = body.querySelector('#ch-go');
+      go.onclick = () => {
+        const el = body.querySelector('#ch-timer');
+        if (chTimer) { clearInterval(chTimer); chTimer = null; go.textContent = '⏱ Démarrer 1 minute'; el.textContent = '1:00'; return; }
+        let left = 60; audio.ensureCtx();
+        go.textContent = '■ Arrêter';
+        chTimer = setInterval(() => {
+          left--; el.textContent = `0:${String(left).padStart(2, '0')}`;
+          if (left <= 0) { clearInterval(chTimer); chTimer = null; el.textContent = 'Stop !'; audio.playMidiSeq([76, 81], 'strat', 0.15); go.textContent = '⏱ Recommencer'; }
+        }, 1000);
       };
       body.querySelector('#ch-save').onclick = () => {
         const n = +body.querySelector('#ch-n').value; if (!n) return;
@@ -559,17 +636,25 @@ function fillExercise(d, ex) {
     body.innerHTML = `<p><b>Motif : ${esc(song.pattern.name)}</b></p><div class="tip">${esc(song.pattern.tip)}</div>
       <div class="tab">${esc(renderTabLine([ev, ev], song.pattern, [[one.name], [one.name]]))}</div>${tempoLadder(ex, prog, 60)}
       <div class="btns"><button class="btn sec sm" data-solo>🔁 Écouter le motif seul (4 mesures)</button></div>`;
-    body.querySelector('[data-solo]').onclick = () => {
-      const s2 = Object.assign({}, song, { bars: [0,1,2,3].map(() => ({ chords: [one], guitarEv: ev, gSteps: song.pattern.steps })) });
-      audio.play(s2, { bpm: prog.bpm || 60, guitar: true, bass: false, drums: false, metro: true, loop: false });
-    };
+    const sb = body.querySelector('[data-solo]');
+    sb.textContent = '▶ Écouter le motif en boucle';
+    sb.onclick = () => exoToggle(sb, '▶ Écouter le motif en boucle', () => {
+      const s2 = Object.assign({}, song, { bars: [0,1].map(() => ({ chords: [one], guitarEv: ev, gSteps: song.pattern.steps })) });
+      audio.play(s2, { bpm: prog.bpm ? prog.bpm + 5 : 60, guitar: true, bass: false, drums: false, metro: true, loop: true, countIn: true });
+    });
     bindLadder(body, ex);
     return;
   }
   const r = ex.build(song, S.level);
+  const tempo = prog.bpm ? prog.bpm + 5 : r.bpm[0];
   body.innerHTML = `${r.extra ? `<p class="small">${r.extra}</p>` : ''}<div class="tab">${esc(r.tab)}</div>
-    <div class="btns"><button class="btn sm" data-listen>🔊 Écouter</button></div>${tempoLadder(ex, prog, r.bpm[0], r.bpm)}`;
-  body.querySelector('[data-listen]').onclick = () => playSeq(r.audio, prog.bpm || r.bpm[0]);
+    <div class="btns"><button class="btn sm" data-listen>▶ Écouter en boucle (${tempo} BPM)</button></div>${tempoLadder(ex, prog, r.bpm[0], r.bpm)}`;
+  if (ex.id === 'scale') {
+    const sk = scaleForProgression(song) || 'ionian';
+    body.querySelector('.tab').insertAdjacentHTML('afterend', `<div class="fbw">${fretboard(song.key, SCALES[sk].iv, { flat: song.flat })}</div>${degLegend()}`);
+  }
+  const lb = body.querySelector('[data-listen]');
+  lb.onclick = () => exoToggle(lb, `▶ Écouter en boucle (${tempo} BPM)`, () => playSeq(r.audio, tempo));
   bindLadder(body, ex);
 }
 function tempoLadder(ex, prog, start, steps) {
@@ -578,18 +663,27 @@ function tempoLadder(ex, prog, start, steps) {
     <div class="btns"><button class="btn sec sm" data-met="${cur}">⏱ Métronome ${cur}</button><button class="btn ok sm" data-ok="${cur}">✅ Réussi à ${cur} BPM</button></div>`;
 }
 function bindLadder(body, ex) {
-  body.querySelector('[data-met]').onclick = e => {
-    if (audio.isPlaying()) { audio.stop(); e.target.textContent = `⏱ Métronome ${e.target.dataset.met}`; return; }
-    audio.playMetronome(+e.target.dataset.met); e.target.textContent = '■ Arrêter';
-  };
+  const mb = body.querySelector('[data-met]');
+  mb.onclick = () => exoToggle(mb, `⏱ Métronome ${mb.dataset.met}`, () => audio.playMetronome(+mb.dataset.met));
   body.querySelector('[data-ok]').onclick = e => { const b = +e.target.dataset.ok; saveProgress(ex.id, { bpm: b }); audio.stop(); toast(`Bravo ! Prochain objectif : ${b + 5} BPM`); renderExercises(); };
 }
 function playSeq(a, tempo) {
-  audio.stop();
-  const ctx = audio.ensureCtx();
   const step = 60 / tempo / (a.steps / 4);
-  const t0 = ctx.currentTime + 0.1;
-  a.seq.forEach(n => n.midi.forEach(m => audio.playNote(t0 + n.t * step, m, { timbre: song.timbre, vel: 0.7, dur: step * 2.5 })));
+  const total = Math.max(...a.seq.map(n => n.t)) + 1;
+  const bars = Math.ceil(total / a.steps);
+  audio.playSequence(a.seq, { stepDur: step, total: bars * a.steps, loop: true, timbre: song.timbre, metro: true, stepsPerBeat: a.steps / 4 });
+}
+// Un seul bouton lecture/arrêt actif à la fois dans les exercices
+let exoBtn = null;
+function exoToggle(btn, label, start) {
+  const wasMe = exoBtn === btn && audio.isPlaying();
+  audio.stop(); setPlayBtn(false);
+  if (exoBtn) { exoBtn.textContent = exoBtn.dataset.label || exoBtn.textContent; exoBtn.classList.remove('on'); }
+  exoBtn = null;
+  if (wasMe) return;
+  btn.dataset.label = label;
+  start();
+  exoBtn = btn; btn.textContent = '■ Arrêter'; btn.classList.add('on');
 }
 
 // ------------------------------------------------------------ Oreille
@@ -723,6 +817,7 @@ function renderFavs() {
 // ------------------------------------------------------------ Navigation
 function goTab(p) {
   closeSheet(); closeStage();
+  if (exoBtn) { audio.stop(); exoBtn.textContent = exoBtn.dataset.label; exoBtn.classList.remove('on'); exoBtn = null; }
   $$('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));

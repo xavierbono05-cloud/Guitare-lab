@@ -70,7 +70,7 @@ export function intervalRole(semi) {
 export function chordPcs(rootPc, q) { return CHORDS[q].iv.map(i => mod12(rootPc + i)); }
 
 // Simplifie un accord selon le niveau : deb = triades (et 7 de dominante), int = septièmes
-const TO_TRIAD = { 'maj7':'', '6':'', '6/9':'', 'maj9':'', 'maj7#11':'', 'm7':'m', 'm6':'m', 'm9':'m', 'm11':'m', 'mMaj7':'m',
+const TO_TRIAD = { 'add9':'', 'maj7':'', '6':'', '6/9':'', 'maj9':'', 'maj7#11':'', 'm7':'m', 'm6':'m', 'm9':'m', 'm11':'m', 'mMaj7':'m',
   '9':'7', '13':'7', '7b9':'7', '7#9':'7', 'm7b5':'dim', 'dim7':'dim', '7sus4':'sus4' };
 const TO_SEVENTH = { '6/9':'6', 'maj9':'maj7', 'maj7#11':'maj7', 'm9':'m7', 'm11':'m7', '9':'7', '13':'7', '7b9':'7', '7#9':'7' };
 export function simplify(q, level) {
@@ -86,7 +86,12 @@ export function enrich(q, style) {
     neosoul: { 'maj7':'maj9', 'm7':'m11', '7':'9', '':'maj9', 'm':'m9' },
     funk:    { '7':'9', 'm7':'m9', 'm':'m7' },
     blues:   { '7':'9' },
-    flamenco:{ '7':'7b9' }
+    flamenco:{ '7':'7b9' },
+    gospel:  { 'maj7':'maj9', 'm7':'m9', '7':'13', '':'6/9' },
+    lofi:    { 'maj7':'maj9', 'm7':'m9', '7':'9', 'm':'m9' },
+    manouche:{ '':'6', 'm':'m6', '7':'9' },
+    latin:   { '7':'7b9', 'm':'m7' },
+    cinema:  { '':'add9', 'm':'m9' }
   }[style];
   return table && table[q] ? table[q] : q;
 }

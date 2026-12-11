@@ -1,7 +1,7 @@
 // Générateurs de progressions. Plusieurs approches harmoniques réelles :
 // grilles célèbres, grammaire des fonctions tonales, chaînes de Markov,
 // réharmonisation jazz, emprunts modaux, transformations néo-riemanniennes, vamps modaux.
-import { mod12 } from './theory.js';
+import { mod12, CHORDS as CHORD_Q } from './theory.js';
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const chance = p => Math.random() < p;
@@ -64,7 +64,32 @@ const EXTRA = {
   'bIIIph':[3,'','EMP','bIII : 3e degré du mode phrygien, passage de la basse descendante.'],
   'sus':[7,'7sus4','D','V7sus4 : dominante adoucie, sans triton marqué.']
 };
+const ROFF = { I:0, II:2, III:4, IV:5, V:7, VI:9, VII:11 };
+const GEN_WHY = {
+  T:'Fonction de tonique : repos.', SD:'Fonction de sous-dominante : départ, éloignement.', D:'Fonction de dominante : tension vers la tonique.',
+  EMP:'Degré abaissé, emprunté à un mode voisin : couleur modale.', sec:'Accord de septième hors gamme : dominante secondaire qui tire vers l\'accord situé une quinte plus bas.',
+  pass:'Accord de passage chromatique.', tri:'Substitution tritonique.', blues:'Septième de dominante typique du blues.'
+};
+// Notation générique « degré:qualité », ex. « bVI:5 », « i:m6 », « #iv:dim7 »
+function parseGeneric(mode, s) {
+  const [r, q] = s.split(':');
+  const m = r.match(/^(b|#)?([ivIV]+)$/);
+  if (!m || CHORD_Q[q] === undefined) throw new Error('degré inconnu ' + s);
+  let off = ROFF[m[2].toUpperCase()] + (m[1] === 'b' ? -1 : m[1] === '#' ? 1 : 0);
+  off = mod12(off);
+  const dmaj = { 0:'T', 2:'SD', 4:'T', 5:'SD', 7:'D', 9:'T', 11:'D' }, dmin = { 0:'T', 2:'SD', 3:'T', 5:'SD', 7:'D', 8:'SD', 10:'D' };
+  let fn = (mode === 'minor' ? dmin : dmaj)[off] || 'EMP';
+  const dom = ['7','9','13','7b9','7#9'].includes(q);
+  if (q === 'dim7') fn = 'pass';
+  else if (dom && off !== 7 && !(mode === 'minor' && off === 10) && fn !== 'EMP') fn = 'sec';
+  if (mode === 'major' && ['m','m6','m7','m9'].includes(q) && off === 5) fn = 'EMP';
+  // explication : rôle diatonique si connu, sinon texte générique
+  const key = Object.keys(DIA[mode]).find(k => DIA[mode][k][0] === off);
+  const why = key && fn !== 'sec' && fn !== 'pass' ? ROLE[mode][key][1] : GEN_WHY[fn];
+  return C(off, q, fn, why, { deg: r });
+}
 function parseDeg(mode, s) {
+  if (s.includes(':')) return parseGeneric(mode, s);
   if (s.includes('/')) {
     // dominante secondaire, ex. "V7/ii"
     const tgt = s.split('/')[1];
@@ -147,6 +172,79 @@ export const LIBRARY = [
   { id:'flam2', name:'Flamenco iv–bIII–bII–I', mode:'major', scale:'phrygDom', styles:['flamenco'], bars:[['iv'],['bIIIph'],['bII'],['Iph']],
     why:'La cadence andalouse vue depuis son point d\'arrivée : la basse descend La–Sol–Fa–Mi (en Mi). On entend le dernier accord comme le centre.',
     tip:'En Mi, cette grille se joue avec Lam–Sol–Fa–Mi en position ouverte : parfait sur une nylon.' },
+  // COUNTRY / AMERICANA
+  { id:'cty1', name:'Country I–IV–V (boom-chick)', mode:'major', styles:['country','pop','fingerstyle'], bars:[['I:'],['I:'],['IV:'],['I:'],['I:'],['I:'],['V:7'],['I:']],
+    why:'Trois accords, mais la basse alternée (fondamentale puis quinte) et les grattés sur les temps 2 et 4 font tout le style.', tip:'Alternez la basse avec le pouce ou le médiator : corde grave sur 1, autre corde grave sur 3.' },
+  { id:'cty2', name:'Americana I–IV–II7–V7', mode:'major', styles:['country','pop','fingerstyle','chanson'], bars:[['I:'],['IV:'],['II:7'],['V:7']],
+    why:'Le II7 (au lieu de ii) est la dominante du V : il crée une petite montée de tension très typique de la country et du ragtime.', tip:'Écoutez la tierce de II7 (Fa# en Do) : elle monte d\'un demi-ton vers la fondamentale du V.' },
+  { id:'cty3', name:'Bluegrass I–IV–I–V–I', mode:'major', styles:['country','celtic'], bars:[['I:'],['IV:'],['I:'],['V:'],['I:'],['IV:'],['I:','V:'],['I:']],
+    why:'Forme courte et rapide : tonique, sous-dominante, dominante, avec un changement sur la 2e moitié de l\'avant-dernière mesure.', tip:'Travaillez au métronome : le bluegrass se joue vite mais très régulier.' },
+  // GOSPEL / SOUL
+  { id:'gos1', name:'Gospel avec diminué de passage', mode:'major', styles:['gospel','neosoul','jazz'], bars:[['I:maj7'],['I:7'],['IV:maj7'],['#iv:dim7'],['I:maj7'],['vi:m7'],['ii:m7'],['V:7sus4']],
+    why:'I7 transforme la tonique en dominante de IV ; puis #IV°7 fait monter la basse chromatiquement de IV vers la quinte. Sonorité d\'église et de soul.', tip:'Faites entendre la basse : Do – Do – Fa – Fa# – Sol (sur I/5).' },
+  { id:'gos2', name:'Soul vi–ii–V–I', mode:'major', styles:['gospel','neosoul','pop'], bars:[['vi:m7'],['ii:m7'],['V:7'],['I:maj7'],['vi:m7'],['ii:m9'],['V:13'],['I:6/9']],
+    why:'Le cycle des quintes vi–ii–V–I, enrichi (9e, 13e, 6/9) à la deuxième occurrence : même chemin, couleur plus riche.', tip:'Comparez les deux moitiés : mêmes fonctions, voicings différents.' },
+  { id:'gos3', name:'Plagale gospel IV–iv–I', mode:'major', styles:['gospel','ballade','pop'], bars:[['I:'],['I:7'],['IV:'],['iv:m6'],['I:'],['vi:m7'],['IV:'],['I:']],
+    why:'La cadence « Amen » IV → I, rendue plus émouvante par le iv mineur emprunté juste avant de conclure.', tip:'Sur iv6, la note qui descend d\'un demi-ton (La → Lab en Do) est la clé de l\'émotion.' },
+  // METAL
+  { id:'met1', name:'Riff éolien i–bVI–bVII', mode:'minor', styles:['metal','rock','punk'], bars:[['i:5'],['i:5'],['bVI:5'],['bVII:5']],
+    why:'Le mineur naturel en power chords : bVI et bVII remplacent la dominante, son sombre et puissant.', tip:'Palm mute sur la tonique, accords ouverts sur bVI et bVII pour le contraste.' },
+  { id:'met2', name:'Phrygien metal i–bII', mode:'minor', scale:'phrygian', styles:['metal','flamenco','cinema'], bars:[['i:5'],['bII:5'],['i:5'],['bII:5']],
+    why:'Le demi-ton entre i et bII est la marque du mode phrygien : tension menaçante, utilisée par le thrash et le metal moderne.', tip:'Riff en croches sur la corde grave à vide, accents sur bII.' },
+  { id:'met3', name:'Le triton (diabolus in musica)', mode:'minor', scale:'bluesMin', styles:['metal','rock'], bars:[['i:5'],['i:5'],['bV:5'],['i:5']],
+    why:'L\'intervalle de triton (3 tons) entre i et bV est l\'intervalle le plus instable : il a fondé le son du heavy metal.', tip:'Jouez lentement et laissez la saturation faire vibrer le triton.' },
+  { id:'met4', name:'Mineur harmonique i–bVI–V', mode:'minor', scale:'harmMin', styles:['metal','cinema','flamenco'], bars:[['i:m'],['bVI:'],['V:'],['V:7']],
+    why:'Le V majeur vient du mineur harmonique (sensible à un demi-ton de la tonique) : son néo-classique.', tip:'Improvisez avec le mineur harmonique : écoutez la seconde augmentée entre la 6te et la 7e.' },
+  // PUNK
+  { id:'pun1', name:'Pop-punk I–V–vi–IV', mode:'major', styles:['punk','pop','rock'], bars:[['I:5'],['V:5'],['vi:5'],['IV:5']],
+    why:'L\'axe pop en power chords et en croches rapides : énergie maximale.', tip:'Tout en coups vers le bas, avant-bras relâché.' },
+  { id:'pun2', name:'Punk I–IV–V', mode:'major', styles:['punk','rock'], bars:[['I:5'],['I:5'],['IV:5'],['V:5']],
+    why:'Trois accords, la base du rock\'n\'roll et du punk.', tip:'Gardez la main droite en croches régulières même pendant les changements.' },
+  { id:'pun3', name:'Punk mineur i–bVI–bIII–bVII', mode:'minor', styles:['punk','metal','rock','cinema'], bars:[['i:5'],['bVI:5'],['bIII:5'],['bVII:5']],
+    why:'Grille mineure épique : aucun accord de dominante, uniquement des degrés du mineur naturel.', tip:'Les quatre power chords tiennent sur deux cordes graves : changements rapides.' },
+  // MANOUCHE
+  { id:'man1', name:'Grille manouche mineure i6–iv6–V7', mode:'minor', styles:['manouche','jazz','chanson'], bars:[['i:m6'],['i:m6'],['iv:m6'],['iv:m6'],['V:7'],['V:7'],['i:m6'],['i:m6']],
+    why:'La couleur du jazz manouche : accords mineurs avec sixte (m6) et dominante simple. La sixte majeure sur un accord mineur donne ce son « tzigane ».', tip:'La « pompe » : basse sur 1 et 3, accord court étouffé sur 2 et 4.' },
+  { id:'man2', name:'Pompe majeure I6–VI7–ii7–V7', mode:'major', styles:['manouche','jazz','chanson'], bars:[['I:6'],['VI:7'],['ii:m7'],['V:7']],
+    why:'Turnaround avec VI7 (dominante secondaire vers ii). L\'accord de tonique est joué en 6 plutôt qu\'en maj7 : typique du swing.', tip:'Pompe : temps 2 et 4 très courts, main gauche qui relâche.' },
+  { id:'man3', name:'Diminué de passage I6–#i°7–ii7–V7', mode:'major', styles:['manouche','jazz','gospel'], bars:[['I:6','#i:dim7'],['ii:m7','V:7'],['I:6','#i:dim7'],['ii:m7','V:7']],
+    why:'Entre I et ii, le diminué #I°7 crée une basse chromatique (Do – Do# – Ré). Un classique du swing.', tip:'Le même doigté de diminué se déplace de 3 cases en 3 cases.' },
+  // CELTIQUE
+  { id:'cel1', name:'Celtique mixolydien I–bVII–I–IV', mode:'major', scale:'mixolydian', styles:['celtic','rock','country'], bars:[['I:'],['bVII:'],['I:'],['IV:']],
+    why:'Les airs irlandais et écossais sont souvent mixolydiens : la 7e mineure (accord bVII) donne ce caractère ancien.', tip:'Laissez sonner les cordes à vide comme une cornemuse.' },
+  { id:'cel2', name:'Dorien i–bVII–i–IV', mode:'minor', scale:'dorian', styles:['celtic','rock','funk'], bars:[['i:m'],['bVII:'],['i:m'],['IV:']],
+    why:'Le mode dorien : mineur avec une 6te majeure, révélée par l\'accord IV majeur. Très présent dans les ballades celtiques.', tip:'Mettez en valeur la 6te majeure dans vos mélodies.' },
+  { id:'cel3', name:'Suspendus et bourdons', mode:'major', styles:['celtic','fingerstyle','cinema','ballade'], bars:[['I:sus2'],['V:sus4'],['vi:m'],['IV:sus2']],
+    why:'Accords sans tierce (sus2, sus4) : ni majeur ni mineur, son ouvert et aérien qui laisse résonner les cordes.', tip:'Gardez une corde aiguë à vide commune à tous les accords comme bourdon.' },
+  // LATIN
+  { id:'lat1', name:'Son cubain I–IV–V7–IV', mode:'major', styles:['latin','afro','reggae'], bars:[['I:'],['IV:'],['V:7'],['IV:']],
+    why:'Grille de base du son et de la salsa ; tout le style est dans le « montuno », motif syncopé qui répète les accords.', tip:'Comptez la clave 3-2 à voix haute : ta – ta – ta … ta – ta.' },
+  { id:'lat2', name:'Boléro mineur', mode:'minor', styles:['latin','chanson','ballade','bossa'], bars:[['i:m'],['iv:m'],['V:7'],['i:m'],['i:m7'],['iv:m7'],['ii:m7b5'],['V:7b9']],
+    why:'Mineur romantique : i–iv–V7 puis la cadence ii°–V7b9, la tension expressive du boléro.', tip:'Faites chanter la b9 du dernier accord.' },
+  { id:'lat3', name:'Guajira I–IV–V–I', mode:'major', styles:['latin','pop'], bars:[['I:'],['I:'],['IV:'],['V:7']],
+    why:'Grille paysanne cubaine : très simple, la richesse vient du rythme.', tip:'Alternez basse et accord syncopé.' },
+  // LO-FI
+  { id:'lof1', name:'Lo-fi ii9–V9–Imaj9–vi9', mode:'major', styles:['lofi','neosoul','jazz'], bars:[['ii:m9'],['V:9'],['I:maj9'],['vi:m9']],
+    why:'Un ii–V–I tout en accords de 9e : doux et « jazzy », la base du lo-fi hip-hop.', tip:'Jouez légèrement en retard (« laid back ») par rapport à la batterie.' },
+  { id:'lof2', name:'Lo-fi IVmaj7–iii7–vi9', mode:'major', styles:['lofi','neosoul','pop'], bars:[['IV:maj7'],['iii:m7'],['vi:m9'],['vi:m9']],
+    why:'Descente IV–iii–vi, sans dominante : l\'harmonie flotte, sans vraie résolution.', tip:'Ajoutez un petit glissé avant chaque accord.' },
+  { id:'lof3', name:'Lo-fi mineur i9–iv9–bVII9–bIIImaj7', mode:'minor', styles:['lofi','neosoul'], bars:[['i:m9'],['iv:m9'],['bVII:9'],['bIII:maj7']],
+    why:'Mineur enrichi : la boucle tourne entre sous-dominante et relatif majeur, ambiance nocturne.', tip:'Volume de la guitare baissé, attaque douce au pouce.' },
+  // CINÉMA
+  { id:'cin1', name:'Épique i–bVI–bIII–bVII', mode:'minor', styles:['cinema','rock','metal','pop'], bars:[['i:m'],['bVI:'],['bIII:'],['bVII:']],
+    why:'La grille des bandes-annonces : trois accords majeurs autour d\'une tonique mineure, grandeur et mélancolie.', tip:'Montez en intensité à chaque tour : arpèges, puis grattés, puis power chords.' },
+  { id:'cin2', name:'Médiantes chromatiques I–bVI–I–III', mode:'major', styles:['cinema','metal'], bars:[['I:'],['bVI:'],['I:'],['III:']],
+    why:'Accords majeurs séparés d\'une tierce : une seule note commune, effet « héroïque » ou « magique » typique des musiques de film.', tip:'Repérez la note commune entre chaque paire d\'accords.' },
+  // AFRO
+  { id:'afr1', name:'Highlife I–IV–V–I', mode:'major', styles:['afro','latin','reggae'], bars:[['I:'],['IV:'],['V:'],['I:']],
+    why:'Grille majeure lumineuse du highlife ghanéen et nigérian : la guitare joue des arpèges en boucle très réguliers.', tip:'Arpèges piqués sur les cordes aiguës, sans s\'arrêter.' },
+  { id:'afr2', name:'Blues du désert (vamp mineur)', mode:'minor', scale:'pentaMin', styles:['afro','blues'], bars:[['i:m'],['i:m'],['iv:m'],['i:m']],
+    why:'Un seul centre mineur et la pentatonique : la transe vient de la répétition et des petites variations.', tip:'Mélangez basse au pouce et notes de pentatonique aux doigts.' },
+  // CHANSON
+  { id:'cha1', name:'Chanson mineure i–iv–V7–i', mode:'minor', styles:['chanson','manouche','ballade'], bars:[['i:m'],['iv:m'],['V:7'],['i:m'],['bVI:'],['iv:m'],['V:7'],['i:m']],
+    why:'La grille de nombreuses chansons réalistes : cadence parfaite en mineur, avec le bVI pour élargir au milieu.', tip:'Jouez le V7 avec sa tierce (sensible) bien audible : elle monte vers la tonique.' },
+  { id:'cha2', name:'Chanson majeure I–iii–IV–V', mode:'major', styles:['chanson','pop','ballade'], bars:[['I:'],['iii:m'],['IV:'],['V:']],
+    why:'La basse monte par degrés (1-3-4-5) : sensation d\'élan, de récit qui avance.', tip:'Faites entendre la basse qui monte.' },
   { id:'lyd', name:'Lydien I–II', mode:'major', scale:'lydian', styles:['neosoul','pop','ballade','fingerstyle'], bars:[['Imaj7#11'],['II'],['Imaj7#11'],['II']],
     why:'Le mode lydien : majeur avec une 4te augmentée. L\'accord II majeur contient cette #4 : son rêveur, « musique de film ».',
     tip:'Faites sonner la #11 (Fa# en Do) dans la mélodie.' }
@@ -219,7 +317,7 @@ const MARKOV = {
     bVII:{i:45, bIII:35, bVI:20}, bIII:{bVI:35, iv:35, bVII:30}, V:{i:85, bVI:15}, 'ii°':{V:100} } }
 };
 function genMarkov(style, nBars) {
-  const famKey = { jazz:'jazz', bossa:'jazz', neosoul:'jazz', rock:'rock', blues:'rock', funk:'rock', flamenco:'minor' }[style]
+  const famKey = { jazz:'jazz', bossa:'jazz', neosoul:'jazz', lofi:'jazz', gospel:'jazz', manouche:'jazz', rock:'rock', blues:'rock', funk:'rock', punk:'rock', country:'rock', flamenco:'minor', metal:'minor', cinema:'minor' }[style]
     || (chance(0.3) ? 'minor' : 'pop');
   const M = MARKOV[famKey];
   const mode = M.mode;
@@ -370,10 +468,10 @@ function genNeoRiemann(nBars) {
 
 // ---------------------------------------------------------------- 7. Vamps modaux
 const MODAL = [
-  { scale:'dorian', mode:'minor', name:'Dorien', chords:[[0,'m7','i'],[5,'7','IV7'],[2,'m7','ii'],[10,'maj7','bVII']], note:'la 6te majeure (révélée par IV7)', styles:['funk','neosoul','jazz','rock'] },
-  { scale:'mixolydian', mode:'major', name:'Mixolydien', chords:[[0,'7','I7'],[10,'maj7','bVII'],[5,'maj7','IV'],[7,'m7','v']], note:'la 7e mineure (révélée par bVII)', styles:['rock','funk','blues','reggae','pop'] },
-  { scale:'lydian', mode:'major', name:'Lydien', chords:[[0,'maj7','I'],[2,'7','II'],[7,'maj7','V'],[11,'m7','vii']], note:'la 4te augmentée (révélée par II)', styles:['neosoul','pop','ballade','fingerstyle'] },
-  { scale:'phrygian', mode:'minor', name:'Phrygien', chords:[[0,'m7','i'],[1,'maj7','bII'],[3,'7','bIII7'],[10,'m7','bvii']], note:'la 2de mineure (révélée par bII)', styles:['flamenco','rock'] },
+  { scale:'dorian', mode:'minor', name:'Dorien', chords:[[0,'m7','i'],[5,'7','IV7'],[2,'m7','ii'],[10,'maj7','bVII']], note:'la 6te majeure (révélée par IV7)', styles:['funk','neosoul','jazz','rock','celtic','lofi','afro'] },
+  { scale:'mixolydian', mode:'major', name:'Mixolydien', chords:[[0,'7','I7'],[10,'maj7','bVII'],[5,'maj7','IV'],[7,'m7','v']], note:'la 7e mineure (révélée par bVII)', styles:['rock','funk','blues','reggae','pop','celtic','country','afro'] },
+  { scale:'lydian', mode:'major', name:'Lydien', chords:[[0,'maj7','I'],[2,'7','II'],[7,'maj7','V'],[11,'m7','vii']], note:'la 4te augmentée (révélée par II)', styles:['neosoul','pop','ballade','fingerstyle','cinema','lofi'] },
+  { scale:'phrygian', mode:'minor', name:'Phrygien', chords:[[0,'m7','i'],[1,'maj7','bII'],[3,'7','bIII7'],[10,'m7','bvii']], note:'la 2de mineure (révélée par bII)', styles:['flamenco','rock','metal','cinema'] },
   { scale:'aeolian', mode:'minor', name:'Éolien', chords:[[0,'m7','i'],[8,'maj7','bVI'],[10,'7','bVII'],[5,'m7','iv']], note:'la 6te mineure (révélée par bVI)', styles:['rock','pop','ballade','reggae'] }
 ];
 function genModal(style, nBars) {
@@ -391,6 +489,42 @@ function genModal(style, nBars) {
     tip:`Improvisez avec la gamme ${M.name.toLowerCase()} et appuyez sur ${M.note}.` };
 }
 
+// ---------------------------------------------------------------- 8. Ligne cliché
+// L'accord reste le même, une voix intérieure descend (ou monte) chromatiquement.
+function genCliche(nBars) {
+  const minor = chance(0.6);
+  const bars = minor
+    ? [[C(0,'m','T','Point de départ : accord mineur.',{deg:'i'})], [C(0,'mMaj7','T','La fondamentale doublée descend d\'un demi-ton : on obtient la 7e majeure.',{deg:'i'})],
+       [C(0,'m7','T','Elle descend encore : 7e mineure.',{deg:'i'})], [C(0,'m6','T','Encore un demi-ton : sixte. La ligne chromatique est complète.',{deg:'i'})],
+       [C(5,'m','SD','On quitte la tonique vers la sous-dominante.',{deg:'iv'})], [C(8,'maj7','SD','bVI : la descente continue dans la basse.',{deg:'bVI'})],
+       [C(7,'7','D','Dominante : on prépare le retour.',{deg:'V'})], [C(7,'7','D','Tension maximale.',{deg:'V'})]]
+    : [[C(0,'','T','Point de départ : accord majeur.',{deg:'I'})], [C(0,'aug','T','La quinte monte d\'un demi-ton : accord augmenté.',{deg:'I+'})],
+       [C(0,'6','T','Elle monte encore : sixte.',{deg:'I6'})], [C(0,'7','sec','Encore un demi-ton : 7e mineure. L\'accord devient dominante de IV.',{deg:'I7'})],
+       [C(5,'','SD','Résolution naturelle de I7 sur IV.',{deg:'IV'})], [C(5,'m','EMP','iv emprunté : la tierce descend.',{deg:'iv'})],
+       [C(0,'','T','Retour à la tonique.',{deg:'I'})], [C(7,'7','D','Dominante pour relancer.',{deg:'V'})]];
+  let out = bars.slice(0, Math.max(4, nBars));
+  while (out.length < nBars) out = out.concat(bars);
+  out = out.slice(0, nBars);
+  return { method:'cliche', title: minor ? 'Ligne cliché mineure' : 'Ligne cliché majeure (quinte qui monte)', mode: minor ? 'minor' : 'major', bars: out,
+    why:'Une « ligne cliché » garde le même accord mais fait bouger une seule voix intérieure par demi-tons. Technique omniprésente en chanson, en pop des années 60, dans les musiques de film et les standards de jazz.',
+    tip:'Sur la guitare, cherchez le doigt qui bouge d\'une case à chaque accord : c\'est la ligne. Jouez-la seule, puis avec l\'accord.' };
+}
+
+// ---------------------------------------------------------------- 9. Cycles de tierces (Coltrane)
+function genColtrane(nBars) {
+  const bars = [
+    [C(2,'m7','SD','ii : point de départ d\'un ii–V–I classique…',{deg:'ii'}), C(3,'7','sec','… mais au lieu d\'aller à V, on part vers la dominante de bVI.',{deg:'V7/bVI'})],
+    [C(8,'maj7','EMP','Premier centre tonal : bVI (une tierce majeure sous I).',{deg:'bVI'}), C(11,'7','sec','Dominante du centre suivant (III).',{deg:'V7/III'})],
+    [C(4,'maj7','EMP','Deuxième centre : III (encore une tierce majeure).',{deg:'III'}), C(7,'7','D','Dominante de la tonique.',{deg:'V'})],
+    [C(0,'maj7','T','Retour à la tonique : l\'octave a été divisée en trois tierces majeures (Do – Lab – Mi).',{deg:'I'})]
+  ];
+  let out = bars.slice();
+  while (out.length < nBars) out = out.concat(bars.map(b => b.map(c => Object.assign({}, c))));
+  return { method:'coltrane', title:'Cycles de tierces (substitution de Coltrane)', mode:'major', bars: out.slice(0, Math.max(4, nBars)),
+    why:'John Coltrane remplace le simple ii–V–I par un parcours qui visite trois tonalités séparées par des tierces majeures, chacune amenée par sa dominante. C\'est l\'harmonie de « Giant Steps », un sommet de difficulté en jazz.',
+    tip:'Commencez très lentement, en ne jouant que les fondamentales, puis les tierces de chaque accord.' };
+}
+
 // ---------------------------------------------------------------- Point d'entrée
 export const METHODS = {
   auto:       { name:'Auto (selon le style)', desc:'Choisit la méthode la plus pertinente pour le style.' },
@@ -400,13 +534,18 @@ export const METHODS = {
   reharm:     { name:'Réharmonisation jazz', desc:'Substitutions tritoniques, ii–V, dominantes secondaires.' },
   borrow:     { name:'Emprunts modaux', desc:'Accords empruntés au mineur parallèle.' },
   neo:        { name:'Néo-riemannien', desc:'Triades reliées par mouvement minimal (musique de film).' },
-  modal:      { name:'Vamps modaux', desc:'Harmonie modale : dorien, mixolydien, lydien…' }
+  modal:      { name:'Vamps modaux', desc:'Harmonie modale : dorien, mixolydien, lydien…' },
+  cliche:     { name:'Ligne cliché', desc:'Une voix intérieure bouge par demi-tons sous un accord fixe.' },
+  coltrane:   { name:'Cycles de tierces (Coltrane)', desc:'Trois centres tonaux à une tierce majeure d\'écart.' }
 };
 const AUTO = {
   pop:{ library:5, markov:3, functional:2, borrow:2, neo:0.5 }, rock:{ library:5, markov:3, modal:2, borrow:1 },
   blues:{ library:8, modal:1 }, jazz:{ library:4, reharm:4, markov:2, functional:1 }, bossa:{ library:5, reharm:3, markov:1 },
   funk:{ modal:5, library:4, markov:1 }, neosoul:{ library:4, modal:3, reharm:2, borrow:1 }, reggae:{ library:5, modal:2, markov:2 },
-  flamenco:{ library:6, modal:3 }, ballade:{ library:5, borrow:3, functional:2, neo:1 }, fingerstyle:{ library:5, borrow:2, functional:2, neo:2, modal:1 }
+  flamenco:{ library:6, modal:3 }, ballade:{ library:5, borrow:3, functional:2, neo:1, cliche:1 }, fingerstyle:{ library:5, borrow:2, functional:2, neo:2, modal:1, cliche:1 },
+  country:{ library:7, markov:2 }, gospel:{ library:6, reharm:2, borrow:1 }, metal:{ library:6, modal:2, neo:1 }, punk:{ library:6, markov:2 },
+  manouche:{ library:6, reharm:2, cliche:1 }, celtic:{ library:5, modal:4 }, latin:{ library:6, markov:1 }, lofi:{ library:5, reharm:2, modal:1 },
+  cinema:{ library:4, neo:4, cliche:2, borrow:1 }, afro:{ library:6, modal:2 }, chanson:{ library:5, cliche:2, functional:2, borrow:1 }
 };
 
 export function generate({ style, method, bars, level, avoid = [] }) {
@@ -431,6 +570,8 @@ export function generate({ style, method, bars, level, avoid = [] }) {
     else if (m === 'reharm') p = genReharm(bars, level);
     else if (m === 'borrow') p = genBorrow(bars);
     else if (m === 'neo') p = genNeoRiemann(bars);
+    else if (m === 'cliche') p = genCliche(bars);
+    else if (m === 'coltrane') p = genColtrane(bars);
     else p = genModal(style, bars);
     p.sig = signature(p);
     if (!avoid.includes(p.sig) && !avoid.includes('lib:' + p.id)) return p;

@@ -59,6 +59,61 @@ export const PATTERNS = {
     { id:'ba2', name:'Arpège 6/8 « ballade »', lvl:'int', steps:8, seq:'B 3 2 1 2 3 A 3', tip:'Montée-descente : les notes doivent sonner en continu.' },
     { id:'ba3', name:'Arpège + gratté', lvl:'adv', steps:16, seq:'B - 3 - 2 - 1 - D - - U - U D U', tip:'Première moitié arpégée, seconde moitié grattée : idéal pour faire monter un refrain.' }
   ],
+  country: [
+    { id:'co1', name:'Boom-chick', lvl:'deb', steps:8, seq:'B - D - A - D -', tip:'Basse sur 1 et 3 (en alternant deux cordes graves), gratté court sur 2 et 4.' },
+    { id:'co2', name:'Boom-chick avec aller-retour', lvl:'int', steps:8, seq:'B - D U A - D U', tip:'Même principe, avec un coup vers le haut après chaque gratté.' },
+    { id:'co3', name:'Travis country', lvl:'adv', steps:16, seq:'P - 1 - A - 2 1 B - 1 - A 2 - 1', tip:'Pouce qui alterne sur les temps, index et majeur syncopés.' }
+  ],
+  gospel: [
+    { id:'go1', name:'Accords tenus 2 et 4', lvl:'deb', steps:8, seq:'D - - - D - - -', tip:'Laissez sonner chaque accord, avec un accent sur les temps 2 et 4 dans votre tête.' },
+    { id:'go2', name:'Shuffle gospel', lvl:'int', steps:8, swing:true, seq:'D - D U - U D U', tip:'Ternaire : chaque croche est « longue-courte ».' },
+    { id:'go3', name:'Arpège + accents', lvl:'adv', steps:16, seq:'B - 3 2 T - - 1 B - 3 2 T - U -', tip:'Arpège à la manière d\'un pianiste : basse, puis voix intérieures, puis accord.' }
+  ],
+  metal: [
+    { id:'me1', name:'Croches palm mute', lvl:'deb', steps:8, seq:'B B B B B B B B', tip:'Tranche de la main posée sur le chevalet, uniquement la corde grave, tout vers le bas.' },
+    { id:'me2', name:'Galop', lvl:'int', steps:16, seq:'B - B B B - B B D - - - B - B B', tip:'Croche + deux doubles croches (« ta-ta-ta »), puis accord ouvert.' },
+    { id:'me3', name:'Doubles croches + accents', lvl:'adv', steps:16, seq:'B B B B D - B B B B D - B B D -', tip:'Doubles croches en aller-retour sur la corde grave, accords ouverts en accent.' }
+  ],
+  punk: [
+    { id:'pu1', name:'Croches vers le bas', lvl:'deb', steps:8, seq:'D D D D D D D D', tip:'Tout vers le bas, régulier et sans pause.' },
+    { id:'pu2', name:'Palm mute puis ouvert', lvl:'int', steps:8, seq:'B B B B D D D D', tip:'Demi-mesure étouffée, demi-mesure ouverte : la dynamique du pop-punk.' },
+    { id:'pu3', name:'Syncopes punk', lvl:'adv', steps:16, seq:'D - D - - D - D D - D - - D D D', tip:'Accents décalés avant de revenir aux croches.' }
+  ],
+  manouche: [
+    { id:'ma1', name:'Pompe simple', lvl:'deb', steps:8, swing:true, seq:'B - D - A - D -', tip:'Basse sur 1 et 3, accord court sur 2 et 4.' },
+    { id:'ma2', name:'La pompe', lvl:'int', steps:8, swing:true, seq:'D - D U D - D U', tip:'Temps 1 et 3 longs, 2 et 4 très courts (main gauche relâchée), petit aller-retour avant 2 et 4.' },
+    { id:'ma3', name:'Pompe avec basse', lvl:'adv', steps:8, swing:true, seq:'B - T U A - T U', tip:'Basse sur 1 et 3, accord pincé court sur 2 et 4.' }
+  ],
+  celtic: [
+    { id:'ce1', name:'Gratté régulier', lvl:'deb', steps:8, seq:'D - D U D - D U', tip:'Régulier, comme une gigue en 4 temps.' },
+    { id:'ce2', name:'Arpège bourdon', lvl:'int', steps:8, seq:'B 1 3 1 A 1 3 1', tip:'La corde aiguë revient sans cesse comme un bourdon.' },
+    { id:'ce3', name:'Reel', lvl:'adv', steps:16, seq:'D - U D - U D U D - U D - U D U', tip:'Rythme de reel irlandais : rapide, avec des accents décalés.' }
+  ],
+  latin: [
+    { id:'la1', name:'Basse et accord', lvl:'deb', steps:8, seq:'B - - T - - A -', tip:'Basse sur le 1, accord sur le « et » du 2, basse sur le 4.' },
+    { id:'la2', name:'Montuno', lvl:'int', steps:16, seq:'T - - T - - T - - T - T - T - -', tip:'Motif syncopé qui suit la clave : il se répète en boucle.' },
+    { id:'la3', name:'Boléro', lvl:'adv', steps:16, seq:'B - - - T - T - A - - - T - T -', tip:'Basse sur 1 et 3, accords doux en croches sur 2 et 4.' }
+  ],
+  lofi: [
+    { id:'lo1', name:'Accords tenus', lvl:'deb', steps:8, seq:'D - - - - - D -', tip:'Un accord, laissez sonner, une petite relance à la fin.' },
+    { id:'lo2', name:'Arpège paresseux', lvl:'int', steps:16, seq:'B - - 3 - - 2 - - 1 - - 2 - - -', tip:'Notes espacées et en retard : le côté « laid back ».' },
+    { id:'lo3', name:'Pincés syncopés', lvl:'adv', steps:16, seq:'T - - - - - T - - T - - - - 1 2', tip:'Accords pincés hors des temps et petite cascade en fin de mesure.' }
+  ],
+  cinema: [
+    { id:'ci1', name:'Accords longs', lvl:'deb', steps:8, seq:'D - - - - - - -', tip:'Un accord par mesure, laissez sonner jusqu\'au bout.' },
+    { id:'ci2', name:'Arpège montant', lvl:'int', steps:8, seq:'B A 3 2 1 2 3 A', tip:'Arpège qui monte et redescend, régulier comme une horloge.' },
+    { id:'ci3', name:'Ostinato en doubles', lvl:'adv', steps:16, seq:'B 1 2 1 A 1 2 1 B 1 2 1 A 1 2 1', tip:'Motif répétitif en doubles croches : tension continue.' }
+  ],
+  afro: [
+    { id:'af1', name:'Arpège highlife', lvl:'deb', steps:8, seq:'1 2 3 2 1 2 3 2', tip:'Notes piquées sur les trois cordes aiguës, en boucle.' },
+    { id:'af2', name:'Picking croisé', lvl:'int', steps:16, seq:'B - 1 2 - 1 3 - A - 1 2 - 1 3 -', tip:'Pouce et doigts s\'entrecroisent : jouez souple et léger.' },
+    { id:'af3', name:'Soukous', lvl:'adv', steps:16, seq:'1 2 1 3 1 2 1 3 1 2 1 3 2 1 2 3', tip:'Doubles croches continues sur les aiguës, très légères.' }
+  ],
+  chanson: [
+    { id:'ch1', name:'Basse et accord', lvl:'deb', steps:8, seq:'B - D - A - D -', tip:'L\'accompagnement de la chanson : basse puis accord, comme Brassens.' },
+    { id:'ch2', name:'Arpège chanson', lvl:'int', steps:8, seq:'B 3 2 1 A 3 2 1', tip:'Arpège régulier au pouce et aux doigts.' },
+    { id:'ch3', name:'Pompe chanson', lvl:'adv', steps:8, swing:true, seq:'B - T - A - T U', tip:'Pompe légère avec un petit retour vers le haut.' }
+  ],
   fingerstyle: [
     { id:'fs1', name:'Pouce alterné', lvl:'deb', steps:8, seq:'B - A - B - A -', tip:'Seul le pouce, en alternant deux cordes graves. Ce mouvement doit devenir automatique.' },
     { id:'fs2', name:'Travis picking', lvl:'int', steps:8, seq:'P - A 2 B 1 A 2', tip:'Le pouce alterne sur chaque temps, l\'index et le majeur jouent entre les temps.' },

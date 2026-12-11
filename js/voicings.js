@@ -28,6 +28,8 @@ export function profileFor(guitar, style, level, q) {
     if (q === '5') Object.assign(p, { minStr: 2, maxStr: 3, strings: [0,1,2,3], fullBonus: 0.4,
       label: 'Power chords (fondamentale + quinte) : clairs même avec beaucoup de saturation.' });
   }
+  if (q === '5' && guitar !== 'lespaul') Object.assign(p, { minStr: 2, maxStr: 3, strings: [0,1,2,3], openBonus: Math.max(p.openBonus, 0), fullBonus: 0.4,
+    label: 'Power chords (fondamentale + quinte) : le son du rock, du punk et du metal.' });
   if (level === 'deb') { p.maxStretch = 3; }
   return p;
 }
