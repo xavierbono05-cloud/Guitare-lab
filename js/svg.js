@@ -2,6 +2,10 @@
 import { TUNING, mod12, intervalLabel, intervalRole, noteName } from './theory.js';
 
 const ROLE_COL = { R:'#ef4444', '3':'#3b82f6', '5':'#10b981', '7':'#f59e0b', x:'#a855f7' };
+// Couleur de chaque degré de gamme (par intervalle en demi-tons depuis la tonique)
+export const DEG_COL = { 0:'#ef4444', 1:'#14b8a6', 2:'#14b8a6', 3:'#3b82f6', 4:'#3b82f6', 5:'#ec4899', 6:'#ec4899', 7:'#10b981', 8:'#a855f7', 9:'#a855f7', 10:'#f59e0b', 11:'#f59e0b' };
+const SC_LAB = ['R','b2','2','b3','3','4','#4','5','b6','6','b7','7'];
+export const DEG_LEGEND = [['R','#ef4444','tonique'],['2','#14b8a6','seconde'],['3','#3b82f6','tierce'],['4','#ec4899','quarte'],['5','#10b981','quinte'],['6','#a855f7','sixte'],['7','#f59e0b','septième']];
 export const roleColor = r => ROLE_COL[r] || '#64748b';
 
 export function chordDiagram(frets, rootPc, q, opts = {}) {
@@ -66,12 +70,13 @@ export function fretboard(tonicPc, scaleIv, opts = {}) {
       const inChord = chordPcs && chordPcs.includes(pc);
       if (!inScale && !inChord) continue;
       const x = f === 0 ? 16 : 30 + (f - 0.5) * 46;
-      const role = inChord ? intervalRole(mod12(pc - chordRoot)) : null;
-      const isTonic = pc === mod12(tonicPc);
-      const fill = inChord ? roleColor(role) : isTonic ? '#e2e8f0' : '#334155';
-      const tc = inChord ? '#fff' : isTonic ? '#0f172a' : '#e2e8f0';
-      const lab = opts.labels === 'notes' ? noteName(pc, flat) : intervalLabel(mod12(pc - (inChord ? chordRoot : tonicPc)), opts.q);
-      s += `<circle cx="${x}" cy="${y}" r="9.5" fill="${fill}" ${chordPcs && !inChord ? 'opacity=".55"' : ''}/><text x="${x}" y="${y + 3.5}" class="fb-l" fill="${tc}" text-anchor="middle">${lab}</text>`;
+      const ivT = mod12(pc - tonicPc);
+      // notes de l'accord : couleur pleine + anneau blanc ; autres notes de gamme : couleur du degré, atténuée
+      const fill = inChord ? roleColor(intervalRole(mod12(pc - chordRoot))) : DEG_COL[ivT];
+      const tc = '#fff';
+      const lab = opts.labels === 'notes' ? noteName(pc, flat) : inChord ? intervalLabel(mod12(pc - chordRoot), opts.q) : SC_LAB[ivT];
+      const dim = chordPcs && !inChord;
+      s += `<circle cx="${x}" cy="${y}" r="${dim ? 8.5 : 9.5}" fill="${fill}" ${dim ? 'opacity=".45"' : ''} ${inChord ? 'stroke="#fff" stroke-width="1.6"' : ''}/><text x="${x}" y="${y + 3.5}" class="fb-l" fill="${tc}" text-anchor="middle" ${dim ? 'opacity=".8"' : ''}>${lab}</text>`;
     }
   }
   for (let f = 1; f <= frets; f++) s += `<text x="${30 + (f - 0.5) * 46}" y="${H - 4}" class="fb-n" text-anchor="middle">${f}</text>`;

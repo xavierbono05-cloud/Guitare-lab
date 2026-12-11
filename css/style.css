@@ -51,6 +51,7 @@ select, input[type=number] { width: 100%; background: #0d1426; border: 1px solid
 .btn.sec { background: var(--card2); border: 1px solid var(--line); color: var(--txt); }
 .btn.alt { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
 .btn.sm { padding: 8px 11px; font-size: .85rem; border-radius: 9px; }
+.btn.on { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: #ef4444; color: #fff; }
 .btn.ok { background: linear-gradient(135deg, #10b981, #059669); }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 

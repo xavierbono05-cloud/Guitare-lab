@@ -2,7 +2,7 @@
 // Tout est synthétisé dans le navigateur, aucun fichier son à télécharger.
 import { TUNING, midiFreq, mod12, CHORDS } from './theory.js';
 
-let ctx = null, master, comp, reverb, revSend, buses = {};
+let ctx = null, master, comp, reverb, revSend, buses = {}, body = [];
 const ksCache = new Map();
 
 export function ensureCtx() {
@@ -17,55 +17,108 @@ export function ensureCtx() {
   const len = ctx.sampleRate * 1.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
   reverb.buffer = ir;
-  revSend = ctx.createGain(); revSend.gain.value = 0.18;
+  revSend = ctx.createGain(); revSend.gain.value = 0.16;
   revSend.connect(reverb); reverb.connect(master);
+  newBuses();
+  return ctx;
+}
+
+// Les « bus » sont recréés à chaque arrêt : tout ce qui était déjà programmé devient muet immédiatement.
+function newBuses() {
+  const old = buses;
+  buses = {};
   for (const b of ['guitar', 'bass', 'drums', 'click']) {
     buses[b] = ctx.createGain();
+    buses[b].gain.value = currentVol[b] ?? 0.7;
+  }
+  // caisse de résonance de la guitare : bosses à ~100 Hz et ~210 Hz, aigus adoucis
+  const f1 = ctx.createBiquadFilter(); f1.type = 'peaking'; f1.frequency.value = 105; f1.Q.value = 1.1;
+  const f2 = ctx.createBiquadFilter(); f2.type = 'peaking'; f2.frequency.value = 215; f2.Q.value = 1.3;
+  const f3 = ctx.createBiquadFilter(); f3.type = 'peaking'; f3.frequency.value = 2600; f3.Q.value = 0.8;
+  const f4 = ctx.createBiquadFilter(); f4.type = 'highshelf'; f4.frequency.value = 5000;
+  body = [f1, f2, f3, f4];
+  setBody(lastTimbre);
+  const gIn = ctx.createGain();
+  buses.guitarIn = gIn;
+  gIn.connect(f1); f1.connect(f2); f2.connect(f3); f3.connect(f4); f4.connect(buses.guitar);
+  for (const b of ['guitar', 'bass', 'drums', 'click']) {
     buses[b].connect(master);
     if (b !== 'click') buses[b].connect(revSend);
   }
-  setVolumes(currentVol);
-  return ctx;
+  // coupe proprement les anciens bus
+  for (const k in old) {
+    try { old[k].gain.setTargetAtTime(0, ctx.currentTime, 0.015); } catch {}
+    const node = old[k];
+    setTimeout(() => { try { node.disconnect(); } catch {} }, 300);
+  }
+}
+let lastTimbre = 'acoustic';
+function setBody(timbre) {
+  lastTimbre = timbre;
+  if (!body.length) return;
+  const B = {
+    acoustic: [4, 3, -2, -5], nylon: [5, 3.5, -3, -9], strat: [0, 1, 1.5, -3], lespaul: [1, 2, 0, -7]
+  }[timbre] || [3, 2, -2, -5];
+  body.forEach((f, i) => f.gain.value = B[i]);
 }
 
 let currentVol = { guitar: 0.8, bass: 0.7, drums: 0.6, click: 0.5 };
 export function setVolumes(v) {
   currentVol = Object.assign(currentVol, v);
   if (!ctx) return;
-  for (const k in buses) buses[k].gain.value = currentVol[k] ?? 0.7;
+  for (const k of ['guitar', 'bass', 'drums', 'click']) buses[k].gain.value = currentVol[k] ?? 0.7;
 }
 
-// ---------------- Guitare : Karplus-Strong pré-calculé
+// ---------------- Guitare : guide d'onde (Karplus-Strong amélioré)
+// - délai fractionnaire : accordage exact sur tout le manche
+// - excitation douce + position d'attaque (enlève les harmoniques « pincées » du clavecin)
+// - amortissement dépendant de la hauteur (les graves tiennent plus longtemps)
 const TIMBRE = {
-  acoustic: { bright: 0.9, decay: 0.9975, dur: 2.6, lp: 6500, gain: 0.9 },
-  nylon:    { bright: 0.45, decay: 0.9965, dur: 2.4, lp: 3200, gain: 1.1 },
-  strat:    { bright: 0.8, decay: 0.9985, dur: 2.8, lp: 5200, gain: 0.85 },
-  lespaul:  { bright: 0.6, decay: 0.999, dur: 3.0, lp: 3600, gain: 0.8, drive: true }
+  acoustic: { exc: 0.45, damp: 0.78, t60: 7, pick: 0.16, attack: 0.0015, dur: 3.2, lp: 7000, gain: 1.0 },
+  nylon:    { exc: 0.22, damp: 0.6, t60: 5.5, pick: 0.22, attack: 0.004,  dur: 2.8, lp: 4200, gain: 1.25 },
+  strat:    { exc: 0.5,  damp: 0.7,  t60: 8, pick: 0.12, attack: 0.0015, dur: 3.4, lp: 5600, gain: 0.95 },
+  lespaul:  { exc: 0.38, damp: 0.55, t60: 9, pick: 0.2,  attack: 0.002,  dur: 3.6, lp: 3800, gain: 0.85, drive: true }
 };
 function ksBuffer(midi, timbre) {
   const key = midi + timbre;
   if (ksCache.has(key)) return ksCache.get(key);
   const T = TIMBRE[timbre];
   const sr = ctx.sampleRate, f = midiFreq(midi);
-  const N = Math.max(2, Math.round(sr / f));
   const len = Math.floor(sr * T.dur);
   const buf = ctx.createBuffer(1, len, sr), out = buf.getChannelData(0);
-  const ring = new Float32Array(N);
-  // excitation : bruit filtré (plus doux = moins brillant)
-  let prev = 0;
-  for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; prev = prev + T.bright * (r - prev); ring[i] = prev; }
-  // pick position : enlève un peu de fondamentale pour un son plus naturel
-  let idx = 0;
-  const decay = Math.pow(T.decay, 110 / f > 1 ? 1 : 1);
+  const P = sr / f;
+  const E = Math.round(P);
+  // excitation : une période de bruit filtré, puis filtre en peigne (position du médiator)
+  const exc = new Float32Array(E);
+  let lpE = 0;
+  for (let i = 0; i < E; i++) { lpE += T.exc * ((Math.random() * 2 - 1) - lpE); exc[i] = lpE; }
+  const pk = Math.max(1, Math.round(E * T.pick));
+  const exc2 = new Float32Array(E);
+  for (let i = 0; i < E; i++) exc2[i] = exc[i] - (i >= pk ? exc[i - pk] : 0) * 0.9;
+  // retard total de la boucle = période ; on retire le retard des filtres
+  const lpDelay = (1 - T.damp) / T.damp;
+  const D = Math.max(2, P - 0.5 - lpDelay);
+  // gain par aller-retour pour obtenir le temps de décroissance voulu (plus court dans l'aigu)
+  const t60 = T.t60 * Math.pow(110 / f, 0.6);
+  const g = Math.pow(10, -3 / (t60 * f));
+  let lp = 0;
   for (let i = 0; i < len; i++) {
-    const a = ring[idx], b = ring[(idx + 1) % N];
-    const v = decay * 0.5 * (a + b);
-    out[i] = a;
-    ring[idx] = v;
-    idx = (idx + 1) % N;
+    const idx = i - D;
+    let fb = 0;
+    if (idx >= 1) {
+      const i0 = Math.floor(idx), fr = idx - i0;
+      const x0 = out[i0] * (1 - fr) + out[i0 + 1 < i ? i0 + 1 : i0] * fr;
+      const x1 = out[i0 - 1] * (1 - fr) + out[i0] * fr;
+      const avg = 0.5 * (x0 + x1);
+      lp += T.damp * (avg - lp);
+      fb = g * lp;
+    }
+    out[i] = (i < E ? exc2[i] : 0) + fb;
   }
-  // normalisation douce
-  let mx = 0; for (let i = 0; i < Math.min(len, 4000); i++) mx = Math.max(mx, Math.abs(out[i]));
+  // attaque légèrement adoucie (doigt / médiator) et normalisation
+  const A = Math.floor(sr * T.attack);
+  for (let i = 0; i < A; i++) out[i] *= i / A;
+  let mx = 0; for (let i = 0; i < Math.min(len, 6000); i++) mx = Math.max(mx, Math.abs(out[i]));
   if (mx > 0) for (let i = 0; i < len; i++) out[i] /= mx;
   ksCache.set(key, buf);
   return buf;
@@ -81,6 +134,7 @@ function getDrive() {
 export function playNote(t, midi, { timbre = 'acoustic', vel = 0.7, dur = 1.5, muted = false } = {}) {
   ensureCtx();
   const T = TIMBRE[timbre];
+  if (timbre !== lastTimbre) setBody(timbre);
   const src = ctx.createBufferSource();
   src.buffer = ksBuffer(midi, timbre);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = muted ? 1200 : T.lp;
@@ -93,7 +147,7 @@ export function playNote(t, midi, { timbre = 'acoustic', vel = 0.7, dur = 1.5, m
   src.connect(lp);
   if (T.drive && !muted) { const ws = ctx.createWaveShaper(); ws.curve = getDrive(); lp.connect(ws); ws.connect(g); }
   else lp.connect(g);
-  g.connect(buses.guitar);
+  g.connect(buses.guitarIn);
   src.start(t); src.stop(end + 0.05);
 }
 function chuck(t, timbre) {
@@ -101,7 +155,7 @@ function chuck(t, timbre) {
   const src = noiseSrc(len);
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = timbre === 'nylon' ? 900 : 1800; bp.Q.value = 0.9;
   const g = ctx.createGain(); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  src.connect(bp); bp.connect(g); g.connect(buses.guitar); src.start(t); src.stop(t + len);
+  src.connect(bp); bp.connect(g); g.connect(buses.guitarIn); src.start(t); src.stop(t + len);
 }
 
 // Joue un événement de rythmique (gratté, pincé…) à l'instant t
@@ -113,7 +167,8 @@ export function playGuitarEvent(t, ev, timbre, stepDur) {
   const spread = ev.type === 'down' || ev.type === 'up' ? (timbre === 'nylon' ? 0.022 : 0.012) : 0;
   const vel = ev.type === 'up' ? 0.5 : ev.type === 'boogie' ? 0.8 : 0.7;
   const dur = ev.type === 'boogie' ? stepDur * 0.9 : Math.max(0.5, stepDur * 6);
-  order.forEach((n, i) => playNote(t + i * spread, n.midi, { timbre, vel: vel * (1 - i * 0.03), dur }));
+  const hum = (Math.random() - 0.5) * 0.008;
+  order.forEach((n, i) => playNote(t + hum + i * spread * (0.85 + Math.random() * 0.3), n.midi, { timbre, vel: vel * (1 - i * 0.03) * (0.9 + Math.random() * 0.2), dur }));
 }
 
 export function strumChord(frets, timbre = 'acoustic', t = null) {
@@ -157,7 +212,18 @@ const BASS = {
   reggae:     [[2,0,3],[6,7,2],[8,0,4],[12,12,2],[14,7,2]],
   flamenco:   [[0,0,4],[6,7,2],[8,0,4],[12,7,4]],
   ballade:    [[0,0,8],[8,7,6],[14,'A',2]],
-  fingerstyle:[[0,0,8],[8,7,8]]
+  fingerstyle:[[0,0,8],[8,7,8]],
+  country:    [[0,0,4],[8,7,4]],
+  gospel:     [[0,0,6],[6,0,2],[8,7,4],[12,12,2],[14,'A',2]],
+  metal:      [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
+  punk:       [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
+  manouche:   'W',
+  celtic:     [[0,0,6],[6,7,2],[8,0,6],[14,7,2]],
+  latin:      [[3,0,3],[6,7,2],[11,0,3],[14,7,2]],
+  lofi:       [[0,0,5],[7,0,3],[10,7,4],[14,'A',2]],
+  cinema:     [[0,0,16]],
+  afro:       [[0,0,3],[3,7,1],[6,0,2],[8,12,3],[12,7,2],[14,0,2]],
+  chanson:    [[0,0,6],[8,7,6]]
 };
 function bassMidi(pc) { let m = 28 + mod12(pc - 4); return m; } // de Mi1 (28) à Ré#2
 function playBassBar(t0, sd, chords, nextRoot, style) {
@@ -254,7 +320,18 @@ const GROOVES = {
   reggae:     { kick:'........9.......', snare:'........9.......', hat:'..5...5...5...5.', rim:'....5.......5...' },
   flamenco:   { clap:'....7.......7...', kick:'7.......6.......', shaker:'4.4.4.4.4.4.4.4.' },
   ballade:    { kick:'7.......6.......', snare:'........6.......', hat:'4...4...4...4...' },
-  fingerstyle:{ kick:'5.......4.......', shaker:'3.3.3.3.3.3.3.3.' }
+  fingerstyle:{ kick:'5.......4.......', shaker:'3.3.3.3.3.3.3.3.' },
+  country:    { kick:'8.......8.......', snare:'....7.......7...', hat:'5.3.5.3.5.3.5.3.' },
+  gospel:     { kick:'8.......7.....5.', clap:'....8.......8...', hat:'5.4.5.4.5.4.5.4.' },
+  metal:      { kick:'9.9.9.9.9.9.9.9.', snare:'....9.......9...', hat:'7...7...7...7...' },
+  punk:       { kick:'9...9.9.9...9.9.', snare:'....9.......9...', hat:'7.7.7.7.7.7.7.7.' },
+  manouche:   { snare:'....4.......4...', ride:'6...5.5.6...5.5.' },
+  celtic:     { kick:'7.......7.......', rim:'....6.......6...', shaker:'4.3.4.3.4.3.4.3.' },
+  latin:      { rim:'7..7...7..7.7...', kick:'6.....6.6.....6.', shaker:'5353535353535353' },
+  lofi:       { kick:'8......6..7.....', snare:'....7.......7...', hat:'4.3.4.34.3.4.3.4' },
+  cinema:     { kick:'7...............', snare:'............5...', shaker:'3...3...3...3...' },
+  afro:       { kick:'8..6..8...6..6..', rim:'..5...5...5...5.', shaker:'5454545454545454', snare:'....6.......6...' },
+  chanson:    { kick:'6.......5.......', rim:'....5.......5...' }
 };
 function playDrumStep(t, step, style) {
   const g = GROOVES[style] || GROOVES.pop;
@@ -276,7 +353,8 @@ function click(t, accent) {
 // song : { bars:[{ chords:[{root,q}], guitarEv:[...], gSteps }], style, swing, timbre }
 let timer = null, playing = false;
 export function isPlaying() { return playing; }
-export function stop() { playing = false; clearTimeout(timer); timer = null; }
+export function stop() { const was = playing; playing = false; clearTimeout(timer); timer = null; if (ctx && was) newBuses(); }
+export function hush() { if (ctx) newBuses(); }
 
 export function play(song, opts) {
   ensureCtx(); stop();
@@ -328,6 +406,22 @@ export function play(song, opts) {
     timer = setTimeout(scheduleBar, Math.max(0, (t - ctx.currentTime - 0.3) * 1000));
   }
   scheduleBar();
+}
+
+// Séquence de notes (exercices) : peut boucler, s'arrête avec stop()
+// seq : [{ t (en pas), midi:[...] }], total = nombre de pas d'un tour
+export function playSequence(seq, { stepDur, total, loop = true, timbre = 'acoustic', metro = true, stepsPerBeat = 2, onEnd = () => {} }) {
+  ensureCtx(); stop(); playing = true;
+  let t0 = ctx.currentTime + 0.15;
+  const tour = () => {
+    if (!playing) return;
+    seq.forEach(n => n.midi.forEach(m => playNote(t0 + n.t * stepDur, m, { timbre, vel: 0.7, dur: stepDur * 2.5 })));
+    if (metro) for (let s = 0; s < total; s += stepsPerBeat) click(t0 + s * stepDur, s % (stepsPerBeat * 4) === 0);
+    t0 += total * stepDur;
+    if (!loop) { timer = setTimeout(() => { playing = false; onEnd(); }, Math.max(0, (t0 - ctx.currentTime) * 1000)); return; }
+    timer = setTimeout(tour, Math.max(0, (t0 - ctx.currentTime - 0.3) * 1000));
+  };
+  tour();
 }
 
 // Métronome seul
