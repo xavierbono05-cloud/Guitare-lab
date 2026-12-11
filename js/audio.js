@@ -281,21 +281,28 @@ export function stop() { playing = false; clearTimeout(timer); timer = null; }
 export function play(song, opts) {
   ensureCtx(); stop();
   playing = true;
-  const { bpm = 90, guitar = true, bass = true, drums = true, metro = false, countIn = true, loop = true, onBar = () => {}, onEnd = () => {} } = opts;
-  const sd = 60 / bpm / 4; // durée d'une double croche
+  const { guitar = true, bass = true, drums = true, metro = false, countIn = true, loop = true,
+          onBar = () => {}, onBeat = () => {}, onLoop = () => {}, onEnd = () => {} } = opts;
+  // tempo lu à chaque mesure : il peut changer pendant la lecture (tempo progressif)
+  const getBpm = typeof opts.bpm === 'function' ? opts.bpm : () => opts.bpm || 90;
+  const from = Math.max(0, opts.from ?? 0);
+  const to = Math.min(song.bars.length - 1, opts.to ?? song.bars.length - 1);
   const swing = song.swing;
   let t = ctx.currentTime + 0.1;
-  let bar = countIn ? -1 : 0;
-  const swingOffset = step => (swing && step % 4 === 2) ? sd * 0.66 : 0; // croches ternaires
+  let bar = countIn ? -1 : from;
+  let loops = 0;
+  const later = (time, fn) => setTimeout(() => playing && fn(), Math.max(0, (time - ctx.currentTime) * 1000));
   function scheduleBar() {
     if (!playing) return;
+    const sd = 60 / getBpm() / 4; // durée d'une double croche
+    const swingOffset = step => (swing && step % 4 === 2) ? sd * 0.66 : 0; // croches ternaires
     const t0 = t;
     if (bar === -1) {
-      for (let b = 0; b < 4; b++) click(t0 + b * 4 * sd, b === 0);
-      setTimeout(() => playing && onBar(-1), Math.max(0, (t0 - ctx.currentTime) * 1000));
+      for (let b = 0; b < 4; b++) { click(t0 + b * 4 * sd, b === 0); later(t0 + b * 4 * sd, () => onBeat(-1, b)); }
+      later(t0, () => onBar(-1));
     } else {
       const B = song.bars[bar];
-      const nextRoot = song.bars[(bar + 1) % song.bars.length].chords[0].root;
+      const nextRoot = song.bars[bar + 1 <= to ? bar + 1 : from].chords[0].root;
       if (drums) for (let s = 0; s < 16; s++) playDrumStep(t0 + s * sd + swingOffset(s), s, song.style);
       if (metro) for (let b = 0; b < 4; b++) click(t0 + b * 4 * sd, b === 0);
       if (bass) playBassBar(t0, sd, B.chords, nextRoot, song.style);
@@ -307,16 +314,18 @@ export function play(song, opts) {
         }
       }
       const b = bar;
-      setTimeout(() => playing && onBar(b), Math.max(0, (t0 - ctx.currentTime) * 1000));
+      later(t0, () => onBar(b));
+      for (let k = 0; k < 4; k++) later(t0 + k * 4 * sd, () => onBeat(b, k));
     }
     t += 16 * sd;
-    bar++;
-    if (bar >= song.bars.length) {
-      if (!loop) { setTimeout(() => { playing = false; onEnd(); }, (t - ctx.currentTime) * 1000); return; }
-      bar = 0;
+    bar = bar === -1 ? from : bar + 1;
+    if (bar > to) {
+      if (!loop) { later(t, () => { playing = false; onEnd(); }); return; }
+      bar = from; loops++;
+      onLoop(loops); // appelé avant de planifier le tour suivant : un nouveau tempo s'applique tout de suite
     }
     // planifie la mesure suivante juste avant qu'elle commence
-    timer = setTimeout(scheduleBar, Math.max(0, (t - ctx.currentTime - 0.25) * 1000));
+    timer = setTimeout(scheduleBar, Math.max(0, (t - ctx.currentTime - 0.3) * 1000));
   }
   scheduleBar();
 }

@@ -34,6 +34,7 @@ export const CHORDS = {
   'm7b5':  { iv:[0,3,6,10],       req:[0,3,6,10],   opt:[],      name:'demi-diminué' },
   'dim7':  { iv:[0,3,6,9],        req:[0,3,6,9],    opt:[],      name:'diminué 7' },
   'mMaj7': { iv:[0,3,7,11],       req:[0,3,11],     opt:[7],     name:'mineur majeur 7' },
+  'add9':  { iv:[0,4,7,14],       req:[0,4,2],      opt:[7],     name:'add9 (avec 9e ajoutée)' },
   '6/9':   { iv:[0,4,7,9,14],     req:[0,4,9,2],    opt:[7],     name:'six-neuf' },
   'maj9':  { iv:[0,4,7,11,14],    req:[0,4,11,2],   opt:[7],     name:'majeur 9' },
   'm9':    { iv:[0,3,7,10,14],    req:[0,3,10,2],   opt:[7],     name:'mineur 9' },

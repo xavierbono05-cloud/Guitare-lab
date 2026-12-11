@@ -6,6 +6,7 @@ import * as audio from './audio.js';
 import { chordDiagram, fretboard, roleColor } from './svg.js';
 import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './exercises.js';
 import { startTuner, stopTuner } from './tuner.js';
+import { parseProgression, analyze, substitutions } from './custom.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -31,10 +32,11 @@ const SOUND = {
   strat:    { _:'Position 2 ou 4 du sélecteur (micros combinés) pour le son « cristallin ».', funk:'Position 4, un peu de compression, médiator fin : cocottes sèches.', blues:'Micro manche, légère saturation, attaque au doigt ou médiator.', rock:'Micro chevalet avec saturation moyenne.', neosoul:'Micro manche, son clair, un peu de chorus et de réverbe.', reggae:'Micro chevalet, son clair et brillant, accords courts.', pop:'Position 2, son clair légèrement compressé.' },
   lespaul:  { _:'Micro manche pour un son velouté, chevalet pour le crunch.', rock:'Micro chevalet, saturation : préférez les power chords, ils restent clairs.', blues:'Micro manche, saturation légère, potentiomètre de tonalité vers 7.', jazz:'Micro manche, tonalité à 4-5 : son chaud et rond.', neosoul:'Micro manche en son clair, volume de la guitare un peu baissé.' }
 };
-const FN_S = { T:'Tonique', SD:'Sous-dom.', D:'Dominante', sec:'Dom. sec.', tri:'Tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-R.', pass:'Passage', blues:'Blues' };
-const FN = { T:'Tonique', SD:'Sous-dominante', D:'Dominante', sec:'Dom. secondaire', tri:'Subst. tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-riemannien', pass:'Passage', blues:'Blues' };
+const FN_S = { x:'Chromatique', T:'Tonique', SD:'Sous-dom.', D:'Dominante', sec:'Dom. sec.', tri:'Tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-R.', pass:'Passage', blues:'Blues' };
+const FN = { x:'Hors tonalité', T:'Tonique', SD:'Sous-dominante', D:'Dominante', sec:'Dom. secondaire', tri:'Subst. tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-riemannien', pass:'Passage', blues:'Blues' };
 
 // ------------------------------------------------------------ État
+const methodName = m => m === 'custom' ? 'Ma grille' : METHODS[m].name;
 const DEF = { guitar:'acoustic', level:'deb', style:'pop', key:'auto', method:'auto', nbars:8, pattern:'auto' };
 const firstVisit = !localStorage.getItem('glab2_settings');
 let S = Object.assign({}, DEF, load('glab2_settings', {}));
@@ -102,6 +104,12 @@ function adaptQuality(q) {
   if (S.level === 'deb' && r === 'dim') r = 'm'; // accord diminué : remplacé par mineur (plus simple) — signalé dans l'explication
   return r;
 }
+// Orthographe : les degrés abaissés (bII, bIII, bVI, bVII) s'écrivent en bémols, les diminués de passage en dièses
+function spellFlat(off, q, keyFlat) {
+  if ((q === 'dim7' || q === 'dim') && [1, 6, 8].includes(off)) return false;
+  if ([1, 3, 8, 10].includes(off)) return true;
+  return keyFlat;
+}
 function displayQ(q) { return q.replace('maj7', 'maj7').replace('m7b5', 'm7♭5').replace('7b9', '7♭9').replace('7#9', '7♯9').replace('#11', '♯11'); }
 
 function buildSong(prog, keyPc, patternId) {
@@ -109,9 +117,9 @@ function buildSong(prog, keyPc, patternId) {
   const chords = [];
   prog.bars.forEach((bar, bi) => bar.forEach((c, k) => {
     const root = mod12(keyPc + c.off);
-    const q = adaptQuality(c.q);
+    const q = prog.method === 'custom' ? c.q : adaptQuality(c.q);
     chords.push(Object.assign({}, c, { root, q, origQ: c.q, bar: bi, half: bar.length > 1 ? k : -1,
-      name: noteName(root, flat) + displayQ(q), rn: roman(c.off, q) }));
+      name: c.src && prog.method === 'custom' ? c.src : noteName(root, spellFlat(c.off, q, flat)) + displayQ(q), rn: roman(c.off, q) }));
   }));
   const vs = voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
   chords.forEach((c, i) => c.v = vs[i]);
@@ -149,6 +157,7 @@ function newSong(scroll = true) {
 function keyLabel(s) {
   const n = noteName(s.key, s.flat);
   if (s.method === 'neo') return `départ sur ${n} (${FR[n] || n})`;
+  if (s.method === 'custom') return `${n} ${s.mode === 'minor' ? 'mineur' : 'majeur'} (détectée)`;
   if (s.scale === 'phrygDom') return `${n} phrygien dominant`;
   return `${n} ${s.mode === 'minor' ? 'mineur' : 'majeur'} (${FR[n] || n} ${s.mode === 'minor' ? 'mineur' : 'majeur'})`;
 }
@@ -175,12 +184,13 @@ function renderSong() {
 
   $('#result').innerHTML = `
     <div class="card hl">
-      <span class="badge m">${METHODS[s.method].name}</span><span class="badge">${STYLES[s.style].name}</span><span class="badge">${esc(keyLabel(s))}</span>
+      <span class="badge m">${methodName(s.method)}</span><span class="badge">${STYLES[s.style].name}</span><span class="badge">${esc(keyLabel(s))}</span>
       <h2 style="margin-top:6px">${esc(s.title)}</h2>
       <div class="bars dg" id="bars">${barsHtml}</div>
       <p class="muted small">Touchez un accord pour l'écouter et l'explorer (notes, rôle, autres doigtés, gamme).</p>
       <div class="btns noprint">
-        <button class="btn" id="b-play">▶ Jouer avec basse et batterie</button>
+        <button class="btn stage-go" id="b-stage">🎬 Mode jeu plein écran</button>
+        <button class="btn" id="b-play">▶ Écouter</button>
         <button class="btn alt" id="b-var">🔁 Autre grille</button>
       </div>
     </div>
@@ -192,7 +202,8 @@ function renderSong() {
       <div class="btns noprint">
         <button class="btn sec sm" id="b-rhy">🥁 Autre rythmique</button>
         <button class="btn sec sm" id="b-save">⭐ Sauvegarder</button>
-        <button class="btn sec sm" id="b-print">🖨 Imprimer</button>
+        <button class="btn sec sm" id="b-img">🖼 Image</button>
+        <button class="btn sec sm" id="b-print">🖨 PDF / Imprimer</button>
       </div>
     </div>
     <div class="card">
@@ -206,10 +217,12 @@ function renderSong() {
       <p>Ensuite : allez dans <b>Exercices</b>, ils reprennent exactement les accords et la gamme de cette grille.</p></div>`;
   $('#bars').onclick = e => { const b = e.target.closest('.ch'); if (!b) return; openSheet(+b.dataset.i); };
   $('#b-play').onclick = togglePlay;
-  $('#b-var').onclick = newSong;
+  $('#b-var').onclick = () => newSong();
   $('#b-rhy').onclick = () => { const p = song.pattern; song = buildSong(song.prog, song.key); if (song.pattern.id === p.id) toast('Un seul motif disponible à ce niveau'); renderSong(); };
   $('#b-save').onclick = saveFav;
   $('#b-print').onclick = () => window.print();
+  $('#b-img').onclick = exportImage;
+  $('#b-stage').onclick = openStage;
   const ps = $('#play-scale');
   if (ps) ps.onclick = () => { const iv = SCALES[scaleK].iv; const base = 52 + mod12(s.key - 4); audio.playMidiSeq(iv.map(i => base + i).concat([base + 12]), song.timbre, 0.3); };
   $('#player').classList.add('on');
@@ -217,6 +230,12 @@ function renderSong() {
   renderExercises();
 }
 
+function subsHtml(c) {
+  const i = song.chords.indexOf(c);
+  const subs = substitutions(c, song.chords[(i + 1) % song.chords.length], song.flat);
+  if (!subs.length) return '';
+  return `<h3>Idées de substitution</h3><div class="subs">${subs.map(x => `<div><b>${esc(x.name)}</b> · ${esc(x.why)}</div>`).join('')}</div>`;
+}
 function openSheet(i) {
   selected = i;
   renderDetail();
@@ -249,6 +268,7 @@ function renderDetail() {
         <div class="nav-ch"><button class="btn sec sm" id="d-prev">← Préc.</button><button class="btn sec sm" id="d-next">Suiv. →</button></div>
       </div>
     </div>
+    ${subsHtml(c)}
     <h3>Autres doigtés (${esc(prof.label || 'adaptés à votre guitare')})</h3>
     <div class="alts" id="alts">${altHtml}</div>
     <h3>Improviser sur cet accord : ${noteName(c.root, song.flat)} ${SCALES[sk].name}</h3>
@@ -281,28 +301,199 @@ async function lockScreen(on) {
 function setPlayBtn(on) {
   $('#pl-play').textContent = on ? '■' : '▶';
   $('#pl-play').classList.toggle('on', on);
-  const b = $('#b-play'); if (b) b.textContent = on ? '■ Arrêter' : '▶ Jouer avec basse et batterie';
+  const b = $('#b-play'); if (b) b.textContent = on ? '■ Arrêter' : '▶ Écouter';
+  $('#st-play').textContent = on ? '■' : '▶'; $('#st-play').classList.toggle('on', on);
   if (!on) $$('.bar').forEach(x => x.classList.remove('now'));
   lockScreen(on);
 }
+let stageOpen = false, stageCur = -1;
+const stageCfg = { from: 0, to: null, step: 0, max: 0 };
 function togglePlay() {
   if (!song) return;
   if (audio.isPlaying()) { audio.stop(); setPlayBtn(false); return; }
+  startPlay();
+}
+function startPlay() {
   audio.ensureCtx();
   setPlayBtn(true);
-  audio.play(song, Object.assign({}, playState, { bpm, onBar: i => {
-    $$('.bar').forEach(x => x.classList.toggle('now', +x.dataset.bar === i));
-  } }));
+  const useLoop = stageOpen;
+  const from = useLoop ? stageCfg.from : 0;
+  const to = useLoop && stageCfg.to !== null ? stageCfg.to : song.bars.length - 1;
+  stageCur = -1;
+  audio.play(song, Object.assign({}, playState, {
+    bpm: () => bpm, from, to,
+    onBar: i => $$('.bar').forEach(x => x.classList.toggle('now', +x.dataset.bar === i)),
+    onBeat: (bar, beat) => stageBeat(bar, beat, from, to),
+    onLoop: n => {
+      if (stageOpen && stageCfg.step > 0 && bpm < stageCfg.max) {
+        bpm = Math.min(stageCfg.max, bpm + stageCfg.step);
+        updateBpmLabels();
+      }
+      if (stageOpen) $('#st-info').textContent = `Tour ${n + 1} · ${bpm} BPM` + (stageCfg.step > 0 ? (bpm >= stageCfg.max ? ' · objectif atteint 🎉' : ` · objectif ${stageCfg.max} BPM`) : '');
+    }
+  }));
 }
+function updateBpmLabels() { $('#pl-bpm').textContent = bpm + ' BPM'; $('#st-bpm').textContent = bpm + ' BPM'; }
+
+// ------------------------------------------------------------ Mode jeu plein écran
+function openStage() {
+  if (!song) return;
+  audio.stop(); setPlayBtn(false);
+  stageOpen = true;
+  const n = song.bars.length;
+  if (stageCfg.to === null || stageCfg.to >= n || stageCfg.from >= n) { stageCfg.from = 0; stageCfg.to = n - 1; }
+  const opts = sel => Array.from({ length: n }, (_, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${i + 1}</option>`).join('');
+  $('#st-from').innerHTML = opts(stageCfg.from);
+  $('#st-to').innerHTML = opts(stageCfg.to);
+  const maxs = []; for (let b = bpm + 5; b <= Math.min(240, bpm + 60); b += 5) maxs.push(b);
+  stageCfg.max = stageCfg.max > bpm ? stageCfg.max : bpm + 20;
+  $('#st-max').innerHTML = maxs.map(b => `<option value="${b}" ${b === stageCfg.max ? 'selected' : ''}>${b} BPM</option>`).join('');
+  $('#st-prog').value = String(stageCfg.step);
+  $('#st-info').textContent = 'Choisissez les mesures à répéter : la lecture tourne en boucle sur ce passage.';
+  $$('#stage .tg').forEach(b => b.classList.toggle('on', playState[b.dataset.st]));
+  updateBpmLabels();
+  showStageChord(song.bars[stageCfg.from].chords[0], nextChordAfter(stageCfg.from, 0, stageCfg.from, stageCfg.to), stageCfg.from);
+  $$('#st-beats i').forEach(x => x.className = '');
+  $('#stage').classList.add('on'); $('#stage').setAttribute('aria-hidden', 'false');
+  lockScreen(true);
+  try { if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch {}
+}
+function closeStage() {
+  if (!stageOpen) return;
+  stageOpen = false;
+  audio.stop(); setPlayBtn(false);
+  $('#stage').classList.remove('on'); $('#stage').setAttribute('aria-hidden', 'true');
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
+}
+function nextChordAfter(bar, ci, from, to) {
+  const cs = song.bars[bar].chords;
+  if (ci + 1 < cs.length) return cs[ci + 1];
+  const nb = bar + 1 > to ? from : bar + 1;
+  return song.bars[nb].chords[0];
+}
+function showStageChord(c, nx, bar) {
+  $('#st-name').textContent = c.name;
+  $('#st-dg').innerHTML = c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: song.flat }) : '';
+  $('#st-nname').textContent = nx ? nx.name : '';
+  $('#st-ndg').innerHTML = nx && nx.v ? chordDiagram(nx.v.frets, nx.root, nx.q, { flat: song.flat }) : '';
+  $('#st-pos').textContent = `Mesure ${bar + 1} / ${song.bars.length}`;
+  const m = $('.st-main'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
+}
+function stageBeat(bar, beat, from, to) {
+  if (!stageOpen) return;
+  $$('#st-beats i').forEach((x, k) => { x.classList.toggle('on', k === beat); x.classList.toggle('one', k === 0); });
+  if (bar === -1) { $('#st-pos').textContent = `Prêt… ${beat + 1}`; return; }
+  const cs = song.bars[bar].chords;
+  const ci = cs.length > 1 && beat >= 2 ? 1 : 0;
+  const idx = song.chords.indexOf(cs[ci]);
+  if (idx !== stageCur || beat === 0) {
+    if (idx !== stageCur) showStageChord(cs[ci], nextChordAfter(bar, ci, from, to), bar);
+    else $('#st-pos').textContent = `Mesure ${bar + 1} / ${song.bars.length}`;
+    stageCur = idx;
+  }
+}
+function bindStage() {
+  $('#st-x').onclick = closeStage;
+  $('#st-play').onclick = togglePlay;
+  $$('#stage .bpm button').forEach(b => b.onclick = () => {
+    bpm = Math.max(40, Math.min(240, bpm + +b.dataset.d)); updateBpmLabels();
+    if (!audio.isPlaying()) { // l'objectif de tempo suit le tempo de départ
+      const maxs = []; for (let x = bpm + 5; x <= Math.min(240, bpm + 60); x += 5) maxs.push(x);
+      if (stageCfg.max <= bpm) stageCfg.max = bpm + 20;
+      $('#st-max').innerHTML = maxs.map(x => `<option value="${x}" ${x === stageCfg.max ? 'selected' : ''}>${x} BPM</option>`).join('');
+    }
+  });
+  $$('#stage .tg').forEach(b => b.onclick = () => {
+    const k = b.dataset.st; playState[k] = !playState[k]; b.classList.toggle('on', playState[k]);
+    $$('#player .tg').forEach(x => x.classList.toggle('on', playState[x.dataset.t]));
+    if (audio.isPlaying()) { audio.stop(); startPlay(); }
+  });
+  const restart = () => { if (audio.isPlaying()) { audio.stop(); startPlay(); } };
+  $('#st-from').onchange = e => { stageCfg.from = +e.target.value; if (stageCfg.to < stageCfg.from) { stageCfg.to = stageCfg.from; $('#st-to').value = String(stageCfg.to); } restart(); };
+  $('#st-to').onchange = e => { stageCfg.to = +e.target.value; if (stageCfg.from > stageCfg.to) { stageCfg.from = stageCfg.to; $('#st-from').value = String(stageCfg.from); } restart(); };
+  $('#st-prog').onchange = e => { stageCfg.step = +e.target.value; };
+  $('#st-max').onchange = e => { stageCfg.max = +e.target.value; };
+  document.addEventListener('keydown', e => { if (!stageOpen) return; if (e.key === 'Escape') closeStage(); if (e.key === ' ') { e.preventDefault(); togglePlay(); } });
+}
+
+// ------------------------------------------------------------ Export en image
+function exportImage() {
+  const s = song;
+  const cols = 4, cw = 250, ch = 290, pad = 40;
+  const rows = Math.ceil(s.bars.length / cols);
+  const W = pad * 2 + cols * cw, H = 190 + rows * ch + 60;
+  let cells = '';
+  s.bars.forEach((b, i) => {
+    const x = pad + (i % cols) * cw, y = 170 + Math.floor(i / cols) * ch;
+    cells += `<rect x="${x + 6}" y="${y}" width="${cw - 12}" height="${ch - 14}" rx="16" fill="#141b2e" stroke="#2a3555"/>`;
+    cells += `<text x="${x + 20}" y="${y + 24}" fill="#5b6b8f" font-size="15">${i + 1}</text>`;
+    const w = (cw - 24) / b.chords.length;
+    b.chords.forEach((c, k) => {
+      const cx = x + 12 + k * w;
+      cells += `<text x="${cx + w / 2}" y="${y + 50}" fill="#eef2ff" font-size="${b.chords.length > 1 ? 22 : 28}" font-weight="800" text-anchor="middle">${esc(c.name)}</text>`;
+      if (c.v) {
+        const dw = Math.min(w - 10, 150), dh = dw * 1.2;
+        const svg = chordDiagram(c.v.frets, c.root, c.q, { flat: s.flat }).replace('<svg ', `<svg x="${cx + (w - dw) / 2}" y="${y + 62}" width="${dw}" height="${dh}" `);
+        cells += svg;
+      }
+      cells += `<text x="${cx + w / 2}" y="${y + ch - 30}" fill="#94a3b8" font-size="15" text-anchor="middle">${esc(c.rn)}${b.chords.length > 1 ? '' : ' · ' + esc(FN_S[c.fn] || '')}</text>`;
+    });
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+    <style>.cd-fr{fill:#94a3b8;font-size:11px;font-weight:700}.cd-x{fill:#94a3b8;font-size:13px}.cd-l{fill:#fff;font-size:8px;font-weight:800}.cd-n{fill:#94a3b8;font-size:8.5px}</style>
+    <rect width="100%" height="100%" fill="#0b1020"/>
+    <text x="${pad}" y="70" fill="#eef2ff" font-size="38" font-weight="800">${esc(s.title)}</text>
+    <text x="${pad}" y="112" fill="#38bdf8" font-size="21">${esc(keyLabel(s))} · ${esc(STYLES[s.style].name)} · ${esc(GUITARS[s.guitar].full)}</text>
+    <text x="${pad}" y="144" fill="#94a3b8" font-size="18">${esc(methodName(s.method))} · rythmique : ${esc(s.pattern.name)} · ${bpm} BPM</text>
+    ${cells}
+    <text x="${W - pad}" y="${H - 22}" fill="#5b6b8f" font-size="15" text-anchor="end">🎸 Guitare Lab</text></svg>`;
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    cv.toBlob(async blob => {
+      const name = (s.title + ' ' + keyLabel(s)).replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '-') + '.png';
+      const file = new File([blob], name, { type: 'image/png' });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: s.title }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Image enregistrée 🖼');
+    }, 'image/png');
+  };
+  img.onerror = () => toast('Export impossible sur ce navigateur');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+// ------------------------------------------------------------ Ma grille (accords tapés)
+function bindMine() {
+  $('#mine-txt').value = load('glab2_mine', '');
+  $('#mine-go').onclick = () => {
+    const txt = $('#mine-txt').value;
+    save('glab2_mine', txt);
+    const { bars, errors } = parseProgression(txt);
+    $('#mine-err').innerHTML = errors.map(esc).join('<br>');
+    if (!bars.length) return;
+    const prog = analyze(bars);
+    audio.stop(); setPlayBtn(false);
+    song = buildSong(prog, prog.key);
+    bpm = STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0);
+    renderSong();
+    if (!errors.length) $('#mine').open = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+}
+
 function bindPlayer() {
   $('#pl-play').onclick = togglePlay;
   $$('#player .bpm button').forEach(b => b.onclick = () => {
-    bpm = Math.max(40, Math.min(220, bpm + +b.dataset.d)); $('#pl-bpm').textContent = bpm + ' BPM';
-    if (audio.isPlaying()) { audio.stop(); togglePlay(); }
+    bpm = Math.max(40, Math.min(240, bpm + +b.dataset.d)); updateBpmLabels();
   });
   $$('#player .tg').forEach(b => { b.classList.toggle('on', playState[b.dataset.t]); b.onclick = () => {
     playState[b.dataset.t] = !playState[b.dataset.t]; b.classList.toggle('on', playState[b.dataset.t]);
-    if (audio.isPlaying()) { audio.stop(); togglePlay(); }
+    if (audio.isPlaying()) { audio.stop(); startPlay(); }
   }; });
 }
 
@@ -531,7 +722,7 @@ function renderFavs() {
 
 // ------------------------------------------------------------ Navigation
 function goTab(p) {
-  closeSheet();
+  closeSheet(); closeStage();
   $$('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));
@@ -543,6 +734,8 @@ function goTab(p) {
 renderSettings();
 bindSettings();
 bindPlayer();
+bindStage();
+bindMine();
 bindTools();
 renderEarHead();
 renderFavs();
