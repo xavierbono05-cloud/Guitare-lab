@@ -1,0 +1,22 @@
+# Guitare Lab
+
+Application web pour progresser à la guitare : progressions d'accords expliquées, doigtés adaptés à votre guitare et à votre niveau, tablatures rythmiques par style, accompagnement basse + batterie, exercices construits sur la grille en cours, entraînement de l'oreille, accordeur et métronome.
+
+Fonctionne sans installation, hors connexion après la première visite, et peut être ajoutée à l'écran d'accueil du téléphone.
+
+## Méthodes de génération
+- Grilles célèbres (axe pop, blues 12 mesures, ii–V–I, cadence andalouse…)
+- Fonctions tonales (Tonique → Sous-dominante → Dominante)
+- Chaînes de Markov (probabilités d'enchaînement par répertoire)
+- Réharmonisation jazz (substitution tritonique, ii–V, dominantes secondaires, diminué de passage, backdoor)
+- Emprunts modaux (mineur parallèle)
+- Transformations néo-riemanniennes (P, L, R)
+- Vamps modaux (dorien, mixolydien, lydien, phrygien, éolien)
+
+## Structure
+- `index.html`, `css/style.css`
+- `js/theory.js` notes, accords, gammes · `js/voicings.js` calcul des doigtés · `js/harmony.js` générateurs
+- `js/rhythm.js` motifs et tablatures · `js/audio.js` synthèse sonore · `js/exercises.js` · `js/tuner.js` · `js/svg.js`
+- `sw.js` + `manifest.webmanifest` : application installable et hors ligne
+
+Aucune dépendance, aucun outil de build : les fichiers sont servis tels quels par GitHub Pages.

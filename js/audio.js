@@ -1,0 +1,342 @@
+// Moteur audio : guitare (synthèse Karplus-Strong), basse, batterie, métronome.
+// Tout est synthétisé dans le navigateur, aucun fichier son à télécharger.
+import { TUNING, midiFreq, mod12, CHORDS } from './theory.js';
+
+let ctx = null, master, comp, reverb, revSend, buses = {};
+const ksCache = new Map();
+
+export function ensureCtx() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.2;
+  master = ctx.createGain(); master.gain.value = 0.9;
+  master.connect(comp); comp.connect(ctx.destination);
+  // réverbe légère (réponse impulsionnelle générée)
+  reverb = ctx.createConvolver();
+  const len = ctx.sampleRate * 1.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  reverb.buffer = ir;
+  revSend = ctx.createGain(); revSend.gain.value = 0.18;
+  revSend.connect(reverb); reverb.connect(master);
+  for (const b of ['guitar', 'bass', 'drums', 'click']) {
+    buses[b] = ctx.createGain();
+    buses[b].connect(master);
+    if (b !== 'click') buses[b].connect(revSend);
+  }
+  setVolumes(currentVol);
+  return ctx;
+}
+
+let currentVol = { guitar: 0.8, bass: 0.7, drums: 0.6, click: 0.5 };
+export function setVolumes(v) {
+  currentVol = Object.assign(currentVol, v);
+  if (!ctx) return;
+  for (const k in buses) buses[k].gain.value = currentVol[k] ?? 0.7;
+}
+
+// ---------------- Guitare : Karplus-Strong pré-calculé
+const TIMBRE = {
+  acoustic: { bright: 0.9, decay: 0.9975, dur: 2.6, lp: 6500, gain: 0.9 },
+  nylon:    { bright: 0.45, decay: 0.9965, dur: 2.4, lp: 3200, gain: 1.1 },
+  strat:    { bright: 0.8, decay: 0.9985, dur: 2.8, lp: 5200, gain: 0.85 },
+  lespaul:  { bright: 0.6, decay: 0.999, dur: 3.0, lp: 3600, gain: 0.8, drive: true }
+};
+function ksBuffer(midi, timbre) {
+  const key = midi + timbre;
+  if (ksCache.has(key)) return ksCache.get(key);
+  const T = TIMBRE[timbre];
+  const sr = ctx.sampleRate, f = midiFreq(midi);
+  const N = Math.max(2, Math.round(sr / f));
+  const len = Math.floor(sr * T.dur);
+  const buf = ctx.createBuffer(1, len, sr), out = buf.getChannelData(0);
+  const ring = new Float32Array(N);
+  // excitation : bruit filtré (plus doux = moins brillant)
+  let prev = 0;
+  for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; prev = prev + T.bright * (r - prev); ring[i] = prev; }
+  // pick position : enlève un peu de fondamentale pour un son plus naturel
+  let idx = 0;
+  const decay = Math.pow(T.decay, 110 / f > 1 ? 1 : 1);
+  for (let i = 0; i < len; i++) {
+    const a = ring[idx], b = ring[(idx + 1) % N];
+    const v = decay * 0.5 * (a + b);
+    out[i] = a;
+    ring[idx] = v;
+    idx = (idx + 1) % N;
+  }
+  // normalisation douce
+  let mx = 0; for (let i = 0; i < Math.min(len, 4000); i++) mx = Math.max(mx, Math.abs(out[i]));
+  if (mx > 0) for (let i = 0; i < len; i++) out[i] /= mx;
+  ksCache.set(key, buf);
+  return buf;
+}
+let driveCurve = null;
+function getDrive() {
+  if (driveCurve) return driveCurve;
+  const n = 1024; driveCurve = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = i / n * 2 - 1; driveCurve[i] = Math.tanh(2.2 * x); }
+  return driveCurve;
+}
+
+export function playNote(t, midi, { timbre = 'acoustic', vel = 0.7, dur = 1.5, muted = false } = {}) {
+  ensureCtx();
+  const T = TIMBRE[timbre];
+  const src = ctx.createBufferSource();
+  src.buffer = ksBuffer(midi, timbre);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = muted ? 1200 : T.lp;
+  const g = ctx.createGain();
+  const peak = vel * 0.32 * T.gain;
+  g.gain.setValueAtTime(peak, t);
+  const end = t + (muted ? 0.06 : dur);
+  g.gain.setValueAtTime(peak, Math.max(t, end - 0.08));
+  g.gain.exponentialRampToValueAtTime(0.0005, end);
+  src.connect(lp);
+  if (T.drive && !muted) { const ws = ctx.createWaveShaper(); ws.curve = getDrive(); lp.connect(ws); ws.connect(g); }
+  else lp.connect(g);
+  g.connect(buses.guitar);
+  src.start(t); src.stop(end + 0.05);
+}
+function chuck(t, timbre) {
+  const len = 0.05;
+  const src = noiseSrc(len);
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = timbre === 'nylon' ? 900 : 1800; bp.Q.value = 0.9;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  src.connect(bp); bp.connect(g); g.connect(buses.guitar); src.start(t); src.stop(t + len);
+}
+
+// Joue un événement de rythmique (gratté, pincé…) à l'instant t
+export function playGuitarEvent(t, ev, timbre, stepDur) {
+  ensureCtx();
+  if (ev.type === 'chuck') { chuck(t, timbre); ev.notes.forEach(n => {}); return; }
+  const notes = ev.notes.filter(n => n.f !== 'x').map(n => ({ s: n.s, midi: TUNING[n.s] + n.f }));
+  const order = ev.type === 'up' ? notes.sort((a, b) => b.s - a.s) : notes.sort((a, b) => a.s - b.s);
+  const spread = ev.type === 'down' || ev.type === 'up' ? (timbre === 'nylon' ? 0.022 : 0.012) : 0;
+  const vel = ev.type === 'up' ? 0.5 : ev.type === 'boogie' ? 0.8 : 0.7;
+  const dur = ev.type === 'boogie' ? stepDur * 0.9 : Math.max(0.5, stepDur * 6);
+  order.forEach((n, i) => playNote(t + i * spread, n.midi, { timbre, vel: vel * (1 - i * 0.03), dur }));
+}
+
+export function strumChord(frets, timbre = 'acoustic', t = null) {
+  ensureCtx();
+  t = t ?? ctx.currentTime + 0.02;
+  frets.forEach((f, s) => { if (f >= 0) playNote(t + s * 0.03, TUNING[s] + f, { timbre, vel: 0.7, dur: 2.2 }); });
+}
+export function playMidiSeq(midis, timbre = 'acoustic', gap = 0.32) {
+  ensureCtx();
+  const t0 = ctx.currentTime + 0.05;
+  midis.forEach((m, i) => playNote(t0 + i * gap, m, { timbre, vel: 0.7, dur: gap * 2 }));
+}
+
+// ---------------- Basse
+function bassNote(t, midi, dur, vel = 0.8) {
+  const f = midiFreq(midi);
+  const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
+  const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 2;
+  const g2 = ctx.createGain(); g2.gain.value = 0.18;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.5;
+  lp.frequency.setValueAtTime(1400, t); lp.frequency.exponentialRampToValueAtTime(380, t + 0.18);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.55 * vel, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.32 * vel, t + 0.2);
+  g.gain.setValueAtTime(0.32 * vel, t + Math.max(0.05, dur - 0.05));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(buses.bass);
+  o1.start(t); o2.start(t); o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+}
+// Lignes de basse par style, sur une grille de 16 doubles croches : [pas, intervalle, durée en pas]
+// Intervalles : 0 = fondamentale, 7 = quinte, 12 = octave, 'A' = note d'approche vers l'accord suivant, 'W' = walking
+const BASS = {
+  pop:        [[0,0,6],[6,0,2],[8,0,4],[12,7,4]],
+  rock:       [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
+  blues:      [[0,0,3],[4,4,3],[8,7,3],[12,9,3]],
+  funk:       [[0,0,1],[3,12,1],[6,0,1],[7,10,1],[10,0,2],[14,'A',2]],
+  jazz:       'W',
+  bossa:      [[0,0,6],[6,7,2],[8,7,6],[14,0,2]],
+  neosoul:    [[0,0,5],[6,0,2],[10,7,3],[14,'A',2]],
+  reggae:     [[2,0,3],[6,7,2],[8,0,4],[12,12,2],[14,7,2]],
+  flamenco:   [[0,0,4],[6,7,2],[8,0,4],[12,7,4]],
+  ballade:    [[0,0,8],[8,7,6],[14,'A',2]],
+  fingerstyle:[[0,0,8],[8,7,8]]
+};
+function bassMidi(pc) { let m = 28 + mod12(pc - 4); return m; } // de Mi1 (28) à Ré#2
+function playBassBar(t0, sd, chords, nextRoot, style) {
+  const pat = BASS[style] || BASS.pop;
+  const at = step => chords.length > 1 && step >= 8 ? chords[1] : chords[0];
+  if (pat === 'W') {
+    // walking bass : 4 noires, fondamentale, notes de l'accord, approche chromatique
+    for (let b = 0; b < 4; b++) {
+      const c = at(b * 4); const root = bassMidi(c.root);
+      const iv = CHORDS[c.q].iv;
+      let m;
+      if (b === 0 || (chords.length > 1 && b === 2)) m = root;
+      else if (b === 3 || (chords.length > 1 && b === 1)) {
+        const tgt = bassMidi(b === 1 ? chords[1].root : nextRoot);
+        m = tgt + (Math.random() < 0.5 ? -1 : 1);
+      } else m = root + (Math.random() < 0.5 ? iv[1] : iv[2]);
+      bassNote(t0 + b * 4 * sd, m, sd * 3.6, b === 0 ? 0.9 : 0.75);
+    }
+    return;
+  }
+  for (const [step, iv, len] of pat) {
+    const c = at(step);
+    let m = bassMidi(c.root);
+    if (iv === 'A') {
+      const tgt = bassMidi(step >= 8 || chords.length === 1 ? nextRoot : chords[1].root);
+      m = tgt - 1;
+    } else m += iv;
+    if (iv === 4 && CHORDS[c.q].iv.includes(3)) m -= 1; // tierce mineure si l'accord est mineur
+    bassNote(t0 + step * sd, m, len * sd * 0.95, step === 0 ? 0.95 : 0.8);
+  }
+}
+
+// ---------------- Batterie
+function noiseSrc(dur) {
+  const len = Math.floor(ctx.sampleRate * dur), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = ctx.createBufferSource(); s.buffer = b; return s;
+}
+const DRUM = {
+  kick(t, v) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    o.connect(g); g.connect(buses.drums); o.start(t); o.stop(t + 0.4);
+  },
+  snare(t, v) {
+    const n = noiseSrc(0.2), bp = ctx.createBiquadFilter(); bp.type = 'highpass'; bp.frequency.value = 1500;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.45 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    n.connect(bp); bp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + 0.2);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.06);
+    og.gain.setValueAtTime(0.35 * v, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    o.connect(og); og.connect(buses.drums); o.start(t); o.stop(t + 0.1);
+  },
+  hat(t, v, open) {
+    const d = open ? 0.25 : 0.045;
+    const n = noiseSrc(d), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7500;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.2 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    n.connect(hp); hp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + d);
+  },
+  ride(t, v) {
+    const n = noiseSrc(0.5), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 6200; bp.Q.value = 2.5;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.22 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    n.connect(bp); bp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + 0.5);
+  },
+  rim(t, v) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), bp = ctx.createBiquadFilter();
+    o.type = 'square'; o.frequency.value = 1700; bp.type = 'bandpass'; bp.frequency.value = 1700;
+    g.gain.setValueAtTime(0.18 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    o.connect(bp); bp.connect(g); g.connect(buses.drums); o.start(t); o.stop(t + 0.04);
+  },
+  shaker(t, v) {
+    const n = noiseSrc(0.06), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 5000;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12 * v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    n.connect(bp); bp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + 0.07);
+  },
+  clap(t, v) {
+    for (let i = 0; i < 3; i++) {
+      const tt = t + i * 0.012, n = noiseSrc(0.08), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1200;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.3 * v, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + 0.08);
+      n.connect(bp); bp.connect(g); g.connect(buses.drums); n.start(tt); n.stop(tt + 0.09);
+    }
+  }
+};
+// Grooves (16 pas). Chiffres = vélocité 1..9, '.' = rien, 'o' = charley ouvert
+const GROOVES = {
+  pop:        { kick:'9.....6.9.......', snare:'....9.......9...', hat:'6.4.6.4.6.4.6.4.' },
+  rock:       { kick:'9.....9.9.....6.', snare:'....9.......9...', hat:'7.7.7.7.7.7.7.7.' },
+  blues:      { kick:'8.......7.......', snare:'....8.......8...', ride:'7...5.7.7...5.7.' },
+  funk:       { kick:'9..6..9...6.....', snare:'....9..3.3..9..4', hat:'5454545454545o54' },
+  jazz:       { kick:'3...............', hat:'....6.......6...', ride:'7...6.6.7...6.6.' },
+  bossa:      { kick:'7..6.7..7..6.7..', rim:'6..6..6...6..6..', shaker:'5353535353535353' },
+  neosoul:    { kick:'9.....5..7......', snare:'....8.......8..3', hat:'5.4.5.45.4.5.4.4' },
+  reggae:     { kick:'........9.......', snare:'........9.......', hat:'..5...5...5...5.', rim:'....5.......5...' },
+  flamenco:   { clap:'....7.......7...', kick:'7.......6.......', shaker:'4.4.4.4.4.4.4.4.' },
+  ballade:    { kick:'7.......6.......', snare:'........6.......', hat:'4...4...4...4...' },
+  fingerstyle:{ kick:'5.......4.......', shaker:'3.3.3.3.3.3.3.3.' }
+};
+function playDrumStep(t, step, style) {
+  const g = GROOVES[style] || GROOVES.pop;
+  for (const inst in g) {
+    const ch = g[inst][step];
+    if (!ch || ch === '.') continue;
+    if (ch === 'o') DRUM.hat(t, 0.6, true);
+    else DRUM[inst](t, (+ch) / 9);
+  }
+}
+function click(t, accent) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = accent ? 1600 : 1000;
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  o.connect(g); g.connect(buses.click); o.start(t); o.stop(t + 0.06);
+}
+
+// ---------------- Lecteur (transport)
+// song : { bars:[{ chords:[{root,q}], guitarEv:[...], gSteps }], style, swing, timbre }
+let timer = null, playing = false;
+export function isPlaying() { return playing; }
+export function stop() { playing = false; clearTimeout(timer); timer = null; }
+
+export function play(song, opts) {
+  ensureCtx(); stop();
+  playing = true;
+  const { bpm = 90, guitar = true, bass = true, drums = true, metro = false, countIn = true, loop = true, onBar = () => {}, onEnd = () => {} } = opts;
+  const sd = 60 / bpm / 4; // durée d'une double croche
+  const swing = song.swing;
+  let t = ctx.currentTime + 0.1;
+  let bar = countIn ? -1 : 0;
+  const swingOffset = step => (swing && step % 4 === 2) ? sd * 0.66 : 0; // croches ternaires
+  function scheduleBar() {
+    if (!playing) return;
+    const t0 = t;
+    if (bar === -1) {
+      for (let b = 0; b < 4; b++) click(t0 + b * 4 * sd, b === 0);
+      setTimeout(() => playing && onBar(-1), Math.max(0, (t0 - ctx.currentTime) * 1000));
+    } else {
+      const B = song.bars[bar];
+      const nextRoot = song.bars[(bar + 1) % song.bars.length].chords[0].root;
+      if (drums) for (let s = 0; s < 16; s++) playDrumStep(t0 + s * sd + swingOffset(s), s, song.style);
+      if (metro) for (let b = 0; b < 4; b++) click(t0 + b * 4 * sd, b === 0);
+      if (bass) playBassBar(t0, sd, B.chords, nextRoot, song.style);
+      if (guitar) {
+        const mult = 16 / B.gSteps;
+        for (const ev of B.guitarEv) {
+          const step = ev.step * mult;
+          playGuitarEvent(t0 + step * sd + swingOffset(step), ev, song.timbre, sd * mult);
+        }
+      }
+      const b = bar;
+      setTimeout(() => playing && onBar(b), Math.max(0, (t0 - ctx.currentTime) * 1000));
+    }
+    t += 16 * sd;
+    bar++;
+    if (bar >= song.bars.length) {
+      if (!loop) { setTimeout(() => { playing = false; onEnd(); }, (t - ctx.currentTime) * 1000); return; }
+      bar = 0;
+    }
+    // planifie la mesure suivante juste avant qu'elle commence
+    timer = setTimeout(scheduleBar, Math.max(0, (t - ctx.currentTime - 0.25) * 1000));
+  }
+  scheduleBar();
+}
+
+// Métronome seul
+export function playMetronome(bpm) {
+  ensureCtx(); stop(); playing = true;
+  const beat = 60 / bpm; let t = ctx.currentTime + 0.1, n = 0;
+  (function tick() {
+    if (!playing) return;
+    while (t < ctx.currentTime + 0.3) { click(t, n % 4 === 0); t += beat; n++; }
+    timer = setTimeout(tick, 100);
+  })();
+}
+
+// Son de référence pour l'accordeur
+let refOsc = null;
+export function refTone(midi) {
+  ensureCtx(); stopRef();
+  playNote(ctx.currentTime + 0.02, midi, { timbre: 'acoustic', vel: 0.9, dur: 2.5 });
+}
+export function stopRef() {}
+export function getCtx() { return ensureCtx(); }
