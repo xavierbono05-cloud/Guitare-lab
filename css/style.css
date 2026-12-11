@@ -152,3 +152,30 @@ select, input[type=number] { width: 100%; background: #0d1426; border: 1px solid
   .card { border: 1px solid #ccc; background: #fff; break-inside: avoid; }
   .panel { display: none !important; } #p-prog { display: block !important; }
 }
+
+/* Barre rapide + réglages repliables */
+.quick { padding: 10px 12px; }
+.qrow { display: flex; gap: 10px; align-items: center; }
+.qrow .sum { flex: 1; min-width: 0; font-size: .85rem; color: var(--mut); line-height: 1.35; }
+.qrow .sum b { color: var(--txt); }
+.qrow .btn { flex: none; }
+#settings summary { cursor: pointer; color: var(--pri); font-weight: 600; font-size: .9rem; margin-top: 8px; list-style: none; }
+#settings summary::-webkit-details-marker { display: none; }
+
+/* Diagrammes dans la grille */
+.bar.dg { min-height: 0; padding: 14px 4px 6px; }
+.ch .cd { display: block; width: 100%; max-width: 106px; margin: 2px auto 0; }
+.bar.two .ch .s { font-size: .9rem; }
+.ch .meta { display: flex; justify-content: center; align-items: center; gap: 4px; flex-wrap: wrap; }
+.bars.dg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 700px) { .bars.dg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Fenêtre de détail d'un accord */
+.sheet { position: fixed; inset: 0; z-index: 80; background: rgba(3,6,15,.6); display: none; align-items: flex-end; justify-content: center; }
+.sheet.on { display: flex; animation: fade .15s ease-out; }
+.sheet-in { background: var(--card); border: 1px solid var(--line); border-radius: 18px 18px 0 0; width: 100%; max-width: 760px; max-height: 88vh; overflow-y: auto;
+  padding: 16px 14px calc(18px + env(safe-area-inset-bottom)); position: relative; -webkit-overflow-scrolling: touch; }
+.sheet-x { position: sticky; top: 0; float: right; border: 1px solid var(--line); background: var(--card2); border-radius: 50%; width: 38px; height: 38px; cursor: pointer; font-size: 1rem; z-index: 2; }
+.nav-ch { display: flex; gap: 8px; margin-top: 12px; }
+.nav-ch .btn { flex: 1; }
+@media (min-width: 761px) { .sheet { align-items: center; } .sheet-in { border-radius: 18px; } }

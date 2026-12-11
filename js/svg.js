@@ -10,11 +10,11 @@ export function chordDiagram(frets, rootPc, q, opts = {}) {
   const maxF = played.length ? Math.max(...played) : 1;
   const base = maxF <= 4 ? 1 : minF;
   const nF = Math.max(4, maxF - base + 1);
-  const W = 120, H = 30 + nF * 24 + 14, sx = 18, sw = 17, top = 26;
+  const W = 124, H = 30 + nF * 24 + 14, sx = 24, sw = 17, top = 26;
   let s = `<svg viewBox="0 0 ${W} ${H}" class="cd" role="img" aria-label="Diagramme">`;
   // sillet ou numéro de case
   if (base === 1) s += `<rect x="${sx - 1}" y="${top - 4}" width="${sw * 5 + 2}" height="4" fill="#e2e8f0"/>`;
-  else s += `<text x="${sx - 5}" y="${top + 16}" class="cd-fr" text-anchor="end">${base}</text>`;
+  else s += `<text x="${sx - 10}" y="${top + 16}" class="cd-fr" text-anchor="end">${base}</text>`;
   for (let i = 0; i <= nF; i++) s += `<line x1="${sx}" y1="${top + i * 24}" x2="${sx + sw * 5}" y2="${top + i * 24}" stroke="#475569" stroke-width="1"/>`;
   for (let st = 0; st < 6; st++) s += `<line x1="${sx + st * sw}" y1="${top}" x2="${sx + st * sw}" y2="${top + nF * 24}" stroke="#94a3b8" stroke-width="${1.6 - st * 0.15}"/>`;
   // barré

@@ -31,10 +31,12 @@ const SOUND = {
   strat:    { _:'Position 2 ou 4 du sélecteur (micros combinés) pour le son « cristallin ».', funk:'Position 4, un peu de compression, médiator fin : cocottes sèches.', blues:'Micro manche, légère saturation, attaque au doigt ou médiator.', rock:'Micro chevalet avec saturation moyenne.', neosoul:'Micro manche, son clair, un peu de chorus et de réverbe.', reggae:'Micro chevalet, son clair et brillant, accords courts.', pop:'Position 2, son clair légèrement compressé.' },
   lespaul:  { _:'Micro manche pour un son velouté, chevalet pour le crunch.', rock:'Micro chevalet, saturation : préférez les power chords, ils restent clairs.', blues:'Micro manche, saturation légère, potentiomètre de tonalité vers 7.', jazz:'Micro manche, tonalité à 4-5 : son chaud et rond.', neosoul:'Micro manche en son clair, volume de la guitare un peu baissé.' }
 };
+const FN_S = { T:'Tonique', SD:'Sous-dom.', D:'Dominante', sec:'Dom. sec.', tri:'Tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-R.', pass:'Passage', blues:'Blues' };
 const FN = { T:'Tonique', SD:'Sous-dominante', D:'Dominante', sec:'Dom. secondaire', tri:'Subst. tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-riemannien', pass:'Passage', blues:'Blues' };
 
 // ------------------------------------------------------------ État
 const DEF = { guitar:'acoustic', level:'deb', style:'pop', key:'auto', method:'auto', nbars:8, pattern:'auto' };
+const firstVisit = !localStorage.getItem('glab2_settings');
 let S = Object.assign({}, DEF, load('glab2_settings', {}));
 let song = null, selected = 0, playState = { guitar:true, bass:true, drums:true, metro:false }, bpm = 90;
 let history = load('glab2_hist', []);
@@ -61,6 +63,8 @@ function renderSettings() {
   const snd = SOUND[S.guitar];
   $('#gtip').innerHTML = `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
   $('#top-sub').innerHTML = `${GUITARS[S.guitar].name} · ${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]}`;
+  const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n;
+  $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt} · ${S.nbars} mes.`;
   save('glab2_settings', S);
 }
 function bindSettings() {
@@ -71,7 +75,8 @@ function bindSettings() {
   $('#method').onchange = e => { S.method = e.target.value; renderSettings(); };
   $('#nbars').onchange = e => { S.nbars = +e.target.value; save('glab2_settings', S); };
   $('#pattern').onchange = e => { S.pattern = e.target.value; save('glab2_settings', S); };
-  $('#gen').onclick = () => { newSong(); };
+  $('#gen').onclick = () => { $('#settings').open = false; newSong(); };
+  if (firstVisit) $('#settings').open = true;
 }
 
 // ------------------------------------------------------------ Construction d'une grille
@@ -137,7 +142,7 @@ function newSong(scroll = true) {
   bpm = STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0);
   selected = 0;
   renderSong();
-  if (scroll) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ------------------------------------------------------------ Affichage de la grille
@@ -150,9 +155,9 @@ function keyLabel(s) {
 function renderSong() {
   const s = song;
   const scaleK = scaleForProgression(s);
-  const barsHtml = s.bars.map((b, bi) => `<div class="bar" data-bar="${bi}"><span class="n">${bi + 1}</span>${b.chords.map(c => {
+  const barsHtml = s.bars.map((b, bi) => `<div class="bar dg ${b.chords.length > 1 ? 'two' : ''}" data-bar="${bi}"><span class="n">${bi + 1}</span>${b.chords.map(c => {
     const idx = s.chords.indexOf(c);
-    return `<button class="ch ${idx === selected ? 'sel' : ''}" data-i="${idx}"><span class="s">${esc(c.name)}</span><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN[c.fn] || c.fn}</span></button>`;
+    return `<button class="ch" data-i="${idx}" aria-label="Explorer ${esc(c.name)}"><span class="s">${esc(c.name)}</span>${c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: s.flat }) : ''}<span class="meta"><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN_S[c.fn] || c.fn}</span></span></button>`;
   }).join('')}</div>`).join('');
   // tablature : 2 mesures par ligne
   const lines = [];
@@ -172,19 +177,24 @@ function renderSong() {
     <div class="card hl">
       <span class="badge m">${METHODS[s.method].name}</span><span class="badge">${STYLES[s.style].name}</span><span class="badge">${esc(keyLabel(s))}</span>
       <h2 style="margin-top:6px">${esc(s.title)}</h2>
+      <div class="bars dg" id="bars">${barsHtml}</div>
+      <p class="muted small">Touchez un accord pour l'écouter et l'explorer (notes, rôle, autres doigtés, gamme).</p>
+      <div class="btns noprint">
+        <button class="btn" id="b-play">▶ Jouer avec basse et batterie</button>
+        <button class="btn alt" id="b-var">🔁 Autre grille</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>🧠 Pourquoi ça marche</h2>
       <div class="why">${esc(s.why)}</div>
-      <div class="bars" id="bars">${barsHtml}</div>
       <div class="legend"><span><i style="background:var(--T)"></i>Tonique (repos)</span><span><i style="background:var(--SD)"></i>Sous-dominante (départ)</span><span><i style="background:var(--D)"></i>Dominante (tension)</span><span><i style="background:#e11d48"></i>Dominante secondaire</span><span><i style="background:var(--X)"></i>Couleur (emprunt, modal…)</span></div>
       ${s.level === 'deb' && s.chords.some(c => c.origQ !== c.q) ? '<p class="muted small">Niveau débutant : les accords enrichis sont simplifiés en accords de 3 notes. Passez en Intermédiaire pour les septièmes.</p>' : ''}
       <div class="btns noprint">
-        <button class="btn" id="b-play">▶ Écouter la grille</button>
-        <button class="btn alt" id="b-var">🔁 Autre grille</button>
-        <button class="btn sec" id="b-rhy">🥁 Autre rythmique</button>
-        <button class="btn sec" id="b-save">⭐ Sauvegarder</button>
-        <button class="btn sec" id="b-print">🖨 Imprimer</button>
+        <button class="btn sec sm" id="b-rhy">🥁 Autre rythmique</button>
+        <button class="btn sec sm" id="b-save">⭐ Sauvegarder</button>
+        <button class="btn sec sm" id="b-print">🖨 Imprimer</button>
       </div>
     </div>
-    <div class="card" id="detail"></div>
     <div class="card">
       <h2>🎸 Tablature · ${esc(s.pattern.name)}</h2>
       <div class="tip">${esc(s.pattern.tip)}</div>
@@ -194,7 +204,7 @@ function renderSong() {
     ${scaleHtml}
     <div class="card"><h2>💡 Pour progresser</h2><div class="tip">${esc(s.tip)}</div>
       <p>Ensuite : allez dans <b>Exercices</b>, ils reprennent exactement les accords et la gamme de cette grille.</p></div>`;
-  $('#bars').onclick = e => { const b = e.target.closest('.ch'); if (!b) return; selected = +b.dataset.i; $$('.ch').forEach(x => x.classList.toggle('sel', x === b)); renderDetail(); audio.strumChord(song.chords[selected].v.frets, song.timbre); };
+  $('#bars').onclick = e => { const b = e.target.closest('.ch'); if (!b) return; openSheet(+b.dataset.i); };
   $('#b-play').onclick = togglePlay;
   $('#b-var').onclick = newSong;
   $('#b-rhy').onclick = () => { const p = song.pattern; song = buildSong(song.prog, song.key); if (song.pattern.id === p.id) toast('Un seul motif disponible à ce niveau'); renderSong(); };
@@ -202,12 +212,19 @@ function renderSong() {
   $('#b-print').onclick = () => window.print();
   const ps = $('#play-scale');
   if (ps) ps.onclick = () => { const iv = SCALES[scaleK].iv; const base = 52 + mod12(s.key - 4); audio.playMidiSeq(iv.map(i => base + i).concat([base + 12]), song.timbre, 0.3); };
-  renderDetail();
   $('#player').classList.add('on');
   $('#pl-bpm').textContent = bpm + ' BPM';
   renderExercises();
 }
 
+function openSheet(i) {
+  selected = i;
+  renderDetail();
+  $('#sheet').classList.add('on'); $('#sheet').setAttribute('aria-hidden', 'false');
+  $('.sheet-in').scrollTop = 0;
+  audio.strumChord(song.chords[i].v.frets, song.timbre);
+}
+function closeSheet() { $('#sheet').classList.remove('on'); $('#sheet').setAttribute('aria-hidden', 'true'); }
 function renderDetail() {
   const c = song.chords[selected];
   if (!c || !c.v) { $('#detail').innerHTML = ''; return; }
@@ -229,6 +246,7 @@ function renderDetail() {
         <div class="tones">${tones}</div>
         ${simplified}
         <div class="btns"><button class="btn sm" id="d-strum">🔊 Accord</button><button class="btn sec sm" id="d-arp">🎵 Arpège</button></div>
+        <div class="nav-ch"><button class="btn sec sm" id="d-prev">← Préc.</button><button class="btn sec sm" id="d-next">Suiv. →</button></div>
       </div>
     </div>
     <h3>Autres doigtés (${esc(prof.label || 'adaptés à votre guitare')})</h3>
@@ -237,6 +255,9 @@ function renderDetail() {
     <div class="fbw">${fretboard(c.root, SCALES[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q })}</div>
     <p class="muted small">En couleur : les notes de l'accord (rouge = fondamentale, bleu = tierce, vert = quinte, orange = septième, violet = extensions). En gris : les autres notes de la gamme.</p>`;
   $('#d-strum').onclick = () => audio.strumChord(c.v.frets, song.timbre);
+  const n = song.chords.length;
+  $('#d-prev').onclick = () => openSheet((selected - 1 + n) % n);
+  $('#d-next').onclick = () => openSheet((selected + 1) % n);
   $('#d-arp').onclick = () => audio.playMidiSeq(c.v.frets.map((f, s) => f >= 0 ? TUNING[s] + f : null).filter(x => x !== null), song.timbre, 0.25);
   $('#alts').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -245,7 +266,7 @@ function renderDetail() {
     const B = song.bars[c.bar];
     B.guitarEv = barEvents(song.pattern, B.chords.map(x => x.v), B.chords.map(x => rootPosition(x.root, x.v.pos || 3)));
     audio.strumChord(c.v.frets, song.timbre);
-    const y = window.scrollY; renderSong(); window.scrollTo(0, y);
+    const y = window.scrollY, st = $('.sheet-in').scrollTop; renderSong(); renderDetail(); window.scrollTo(0, y); $('.sheet-in').scrollTop = st;
   };
 }
 
@@ -260,7 +281,7 @@ async function lockScreen(on) {
 function setPlayBtn(on) {
   $('#pl-play').textContent = on ? '■' : '▶';
   $('#pl-play').classList.toggle('on', on);
-  const b = $('#b-play'); if (b) b.textContent = on ? '■ Arrêter' : '▶ Écouter la grille';
+  const b = $('#b-play'); if (b) b.textContent = on ? '■ Arrêter' : '▶ Jouer avec basse et batterie';
   if (!on) $$('.bar').forEach(x => x.classList.remove('now'));
   lockScreen(on);
 }
@@ -510,6 +531,7 @@ function renderFavs() {
 
 // ------------------------------------------------------------ Navigation
 function goTab(p) {
+  closeSheet();
   $$('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));
@@ -525,6 +547,9 @@ bindTools();
 renderEarHead();
 renderFavs();
 renderExercises();
+$('#sheet-x').onclick = closeSheet;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 $('.nav').onclick = e => { const b = e.target.closest('button'); if (b) goTab(b.dataset.p); };
 newSong(false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

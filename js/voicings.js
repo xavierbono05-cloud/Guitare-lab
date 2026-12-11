@@ -102,7 +102,12 @@ export function findVoicings(rootPc, q, prof, limit = 8) {
     let score = Math.abs(avg - prof.posTarget) * prof.posWeight;
     score -= opens * prof.openBonus;
     score -= n * prof.fullBonus;
-    if (barre) score += prof.barrePenalty;
+    if (barre) {
+      score += prof.barrePenalty;
+      // note grave jouée hors de la barre, côté basses : extension inconfortable
+      const bs = played.filter(s => fr[s] === minF);
+      if (played.some(s => s < bs[0] && fr[s] > minF)) score += 2.5;
+    }
     score += (maxF - minF) * 0.6;
     score += gaps * 1.5;
     if (!prof.rootBass && bass !== rootPcN) score += 0.8; // renversement : légère pénalité
