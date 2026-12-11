@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Progressions d'accords expliquées, tablatures, exercices et accordeur pour progresser à la guitare.">
 <title>Guitare Lab</title>
-<meta name="claude:search" content="Application d'apprentissage de la guitare en français. Elle génère des progressions d'accords expliquées (fonctions, degrés, gammes), avec diagrammes, tablatures rythmiques, accompagnement basse et batterie, exercices et entraînement de l'oreille. Interface sombre pensée pour le téléphone.">
+<meta name="claude:search" content="Application d'apprentissage de la guitare en français. Elle génère des progressions d'accords expliquées (fonctions, degrés, gammes), avec diagrammes, tablatures rythmiques, accompagnement basse et batterie, exercices et entraînement de l'oreille (accords, degrés, cadences, dictée de grille), impro guidée accord par accord et suivi de progression. Interface sombre pensée pour le téléphone.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -26,6 +26,7 @@
   <section class="panel on" id="p-prog">
     <div class="card noprint quick">
       <div class="qrow"><div class="sum" id="sum"></div><button class="btn" id="gen">✨ Nouvelle grille</button></div>
+      <button class="next-tip" id="next-tip" hidden></button>
       <details id="mine"><summary>✍️ Jouer mes propres accords</summary>
         <p class="muted small">Tapez vos accords séparés par des espaces. Utilisez « | » pour séparer les mesures si une mesure contient 2 accords. Exemples : <code>C G Am F</code> · <code>Dm7 G7 | Cmaj7 | A7</code> · <code>Lam Fa Do Sol</code></p>
         <textarea id="mine-txt" rows="2" placeholder="C G Am F" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
@@ -102,10 +103,11 @@
     </div>
   </section>
 
-  <!-- ============ FAVORIS ============ -->
+  <!-- ============ PARCOURS ============ -->
   <section class="panel" id="p-fav">
-    <div class="card hl"><h2>⭐ Mes grilles</h2><p class="muted">Les grilles sauvegardées restent sur ce téléphone, même hors connexion.</p></div>
-    <div id="fav-list"></div>
+    <div id="journal"></div>
+    <div class="card"><h2>⭐ Mes grilles favorites</h2><p class="muted small">Les grilles sauvegardées restent sur ce téléphone, même hors connexion.</p><div id="fav-list"></div></div>
+    <div class="btns" style="justify-content:center"><button class="btn sec sm" id="j-reset">🗑 Effacer mon parcours</button></div>
   </section>
 </main>
 
@@ -125,7 +127,7 @@
   <button data-p="exo"><span class="i">🎯</span>Exercices</button>
   <button data-p="ear"><span class="i">👂</span>Oreille</button>
   <button data-p="tools"><span class="i">🎵</span>Outils</button>
-  <button data-p="fav"><span class="i">⭐</span>Favoris</button>
+  <button data-p="fav"><span class="i">📈</span>Parcours</button>
 </nav>
 <div class="toast" id="toast"></div>
 <div class="stage" id="stage" aria-hidden="true">
@@ -134,6 +136,7 @@
     <div class="st-pos" id="st-pos">Mesure 1 / 8</div>
     <div class="st-beats" id="st-beats"><i></i><i></i><i></i><i></i></div>
   </div>
+  <div class="st-imp" id="st-imp" hidden></div>
   <div class="st-main">
     <div class="st-now"><div class="st-name" id="st-name">–</div><div class="st-dg" id="st-dg"></div></div>
     <div class="st-next"><div class="st-lab">Ensuite</div><div class="st-nname" id="st-nname">–</div><div class="st-ndg" id="st-ndg"></div></div>
@@ -142,8 +145,10 @@
     <div class="row st-row">
       <button class="play" id="st-play" aria-label="Lecture">▶</button>
       <div class="bpm"><button data-d="-5">−</button><span id="st-bpm">90 BPM</span><button data-d="5">+</button></div>
+      <button class="tg on" data-st="guitar" title="Accords">🎸</button>
       <button class="tg on" data-st="bass" title="Basse">𝄢</button>
       <button class="tg on" data-st="drums" title="Batterie">🥁</button>
+      <button class="btn sec sm" id="st-impro">🎶 Impro</button>
     </div>
     <details class="st-opt"><summary>🔁 Boucle et tempo progressif</summary>
       <div class="row">

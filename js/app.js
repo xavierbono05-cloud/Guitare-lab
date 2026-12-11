@@ -7,6 +7,7 @@ import { chordDiagram, fretboard, roleColor, DEG_LEGEND } from './svg.js';
 import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './exercises.js';
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
+import * as J from './journal.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -83,6 +84,7 @@ function renderSettings() {
   const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n;
   $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt} · ${S.nbars} mes.`;
   save('glab2_settings', S);
+  renderNextTip();
 }
 function bindSettings() {
   $('#gtr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.guitar = b.dataset.v; if (!GUITARS[S.guitar].styles.includes(S.style)) S.style = GUITARS[S.guitar].styles[0]; renderSettings(); });
@@ -129,6 +131,14 @@ function spellFlat(off, q, keyFlat) {
   if ((q === 'dim7' || q === 'dim') && [1, 6, 8].includes(off)) return false;
   if ([1, 3, 8, 10].includes(off)) return true;
   return keyFlat;
+}
+// Orthographe des notes d'un accord : celle de la tonalité de sa fondamentale (D → F#, Gm → Bb, Eb → G Bb)
+function toneFlat(c) {
+  const n = noteName(c.root, c.fl);
+  if (n.length > 1) return n[1] === 'b';
+  const minor = /^m(?!aj)/.test(c.q) || c.q.startsWith('dim');
+  const dom = !minor && CHORDS[c.q].iv.includes(10); // C7 : septième Bb (tonalité de Fa)
+  return KEYS.find(k => k.pc === mod12(minor ? c.root + 3 : dom ? c.root + 5 : c.root)).flat;
 }
 function displayQ(q) { return q.replace('maj7', 'maj7').replace('m7b5', 'm7♭5').replace('7b9', '7♭9').replace('7#9', '7♯9').replace('#11', '♯11'); }
 
@@ -187,7 +197,7 @@ function renderSong() {
   const scaleK = scaleForProgression(s);
   const barsHtml = s.bars.map((b, bi) => `<div class="bar dg ${b.chords.length > 1 ? 'two' : ''}" data-bar="${bi}"><span class="n">${bi + 1}</span>${b.chords.map(c => {
     const idx = s.chords.indexOf(c);
-    return `<button class="ch" data-i="${idx}" aria-label="Explorer ${esc(c.name)}"><span class="s">${esc(c.name)}</span>${c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? s.flat }) : ''}<span class="meta"><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN_S[c.fn] || c.fn}</span></span></button>`;
+    return `<button class="ch" data-i="${idx}" aria-label="Explorer ${esc(c.name)}"><span class="s">${esc(c.name)}</span>${c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: toneFlat(c) }) : ''}<span class="meta"><span class="r">${esc(c.rn)}</span><span class="f f-${c.fn}">${FN_S[c.fn] || c.fn}</span></span></button>`;
   }).join('')}</div>`).join('');
   // tablature : 2 mesures par ligne
   const lines = [];
@@ -200,8 +210,8 @@ function renderSong() {
       <p><b>${noteName(s.key, s.flat)} ${SCALES[scaleK].name}</b> : ${SCALES[scaleK].iv.map(i => noteName(s.key + i, s.flat)).join(' – ')}</p>
       <div class="fbw">${fretboard(s.key, SCALES[scaleK].iv, { flat: s.flat })}</div>
       ${degLegend()}
-      <div class="btns"><button class="btn sec sm" id="play-scale">🔊 Écouter la gamme</button></div></div>`
-    : `<div class="card"><h2>🎶 Improviser</h2><p>Ici la tonalité change à chaque accord : improvisez avec les notes de chaque accord (voir le détail de chaque accord, gamme conseillée).</p></div>`;
+      <div class="btns"><button class="btn sec sm" id="play-scale">🔊 Écouter la gamme</button><button class="btn sm" data-impro>🎶 Impro guidée sur la grille</button></div></div>`
+    : `<div class="card"><h2>🎶 Improviser</h2><p>Ici la tonalité change à chaque accord : improvisez avec les notes de chaque accord.</p><div class="btns"><button class="btn sm" data-impro>🎶 Impro guidée sur la grille</button></div></div>`;
 
   $('#result').innerHTML = `
     <div class="card hl">
@@ -244,13 +254,19 @@ function renderSong() {
   $('#b-pdf').onclick = exportPdf;
   $('#b-img').onclick = exportImage;
   $('#b-stage').onclick = openStage;
+  $$('[data-impro]').forEach(b => b.onclick = () => openStage(true));
   const ps = $('#play-scale');
   if (ps) ps.onclick = () => { const iv = SCALES[scaleK].iv; const base = 52 + mod12(s.key - 4); audio.playMidiSeq(iv.map(i => base + i).concat([base + 12]), song.timbre, 0.3); };
   $('#player').classList.add('on');
   $('#pl-bpm').textContent = bpm + ' BPM';
   renderExercises();
+  renderNextTip();
 }
 
+function chordScaleKey(c) {
+  const code = ['sec','blues','tri'].includes(c.fn) ? (c.fn === 'tri' ? 'sec' : c.fn) : (song.scale === 'phrygDom' ? 'flam' : c.deg);
+  return scaleForChord(c.q, song.style === 'blues' && c.q.includes('7') ? 'blues' : code);
+}
 function degLegend() {
   return `<div class="legend">${DEG_LEGEND.map(([l, c, n]) => `<span><i style="background:${c}"></i>${l} ${n}</span>`).join('')}</div><p class="muted small">Chaque note indique son degré dans la gamme (b3 = tierce mineure, b7 = septième mineure…). Les couleurs aident à repérer les mêmes degrés d'une position à l'autre.</p>`;
 }
@@ -272,17 +288,16 @@ function renderDetail() {
   const c = song.chords[selected];
   if (!c || !c.v) { $('#detail').innerHTML = ''; return; }
   const iv = CHORDS[c.q].iv;
-  const tones = iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${noteName(c.root + i, c.fl)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
-  const code = ['sec','blues','tri'].includes(c.fn) ? (c.fn === 'tri' ? 'sec' : c.fn) : (song.scale === 'phrygDom' ? 'flam' : c.deg);
-  const sk = scaleForChord(c.q, song.style === 'blues' && c.q.includes('7') ? 'blues' : code);
+  const tones = iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${noteName(c.root + i, toneFlat(c))} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
+  const sk = chordScaleKey(c);
   const alts = findVoicings(c.root, c.q, profileFor(S.guitar, S.style, S.level, c.q), 5);
-  const altHtml = alts.map((v, i) => `<button data-a="${i}" class="${v.frets.join() === c.v.frets.join() ? 'on' : ''}">${chordDiagram(v.frets, c.root, c.q, { flat: c.fl ?? song.flat })}</button>`).join('');
+  const altHtml = alts.map((v, i) => `<button data-a="${i}" class="${v.frets.join() === c.v.frets.join() ? 'on' : ''}">${chordDiagram(v.frets, c.root, c.q, { flat: toneFlat(c) })}</button>`).join('');
   const prof = profileFor(S.guitar, S.style, S.level, c.q);
   const simplified = c.origQ !== c.q ? `<p class="muted small">Accord d'origine : ${noteName(c.root, song.flat)}${displayQ(c.origQ)} — simplifié pour votre niveau.</p>` : '';
   $('#detail').innerHTML = `
     <h2>${esc(c.name)} <span class="muted" style="font-size:.9rem">· ${esc(c.rn)} · ${CHORDS[c.q].name}</span></h2>
     <div class="detail">
-      <div>${chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? song.flat })}</div>
+      <div>${chordDiagram(c.v.frets, c.root, c.q, { flat: toneFlat(c) })}</div>
       <div>
         <span class="f f-${c.fn}" style="display:inline-block;padding:2px 8px;border-radius:6px;color:#fff;font-weight:800;font-size:.75rem">${FN[c.fn] || c.fn}</span>
         <p>${esc(c.why || '')}</p>
@@ -344,9 +359,17 @@ function startPlay() {
   const from = useLoop ? stageCfg.from : 0;
   const to = useLoop && stageCfg.to !== null ? stageCfg.to : song.bars.length - 1;
   stageCur = -1;
+  activity = useLoop && improOn ? 'impro' : 'grid';
+  if (useLoop && improOn) J.mark('impro');
+  if (useLoop && stageCfg.step > 0) J.mark('progTempo');
+  const cur = song;
   audio.play(song, Object.assign({}, playState, {
     bpm: () => bpm, from, to,
-    onBar: i => $$('.bar').forEach(x => x.classList.toggle('now', +x.dataset.bar === i)),
+    onBar: i => {
+      $$('.bar').forEach(x => x.classList.toggle('now', +x.dataset.bar === i));
+      // grille jouée jusqu'au bout (ou boucle complète) : notée dans le parcours
+      if (i === to && !cur.logged) { cur.logged = true; J.logGrid(cur, { prog: cur.prog, key: cur.key, pat: cur.pattern.id, S: Object.assign({}, S), bpm }); renderNextTip(); }
+    },
     onBeat: (bar, beat) => stageBeat(bar, beat, from, to),
     onLoop: n => {
       if (stageOpen && stageCfg.step > 0 && bpm < stageCfg.max) {
@@ -360,10 +383,12 @@ function startPlay() {
 function updateBpmLabels() { $('#pl-bpm').textContent = bpm + ' BPM'; $('#st-bpm').textContent = bpm + ' BPM'; }
 
 // ------------------------------------------------------------ Mode jeu plein écran
-function openStage() {
+function openStage(impro = false) {
   if (!song) return;
   audio.stop(); setPlayBtn(false);
   stageOpen = true;
+  J.mark('stage');
+  setImpro(impro === true);
   const n = song.bars.length;
   if (stageCfg.to === null || stageCfg.to >= n || stageCfg.from >= n) { stageCfg.from = 0; stageCfg.to = n - 1; }
   const opts = sel => Array.from({ length: n }, (_, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${i + 1}</option>`).join('');
@@ -396,12 +421,70 @@ function nextChordAfter(bar, ci, from, to) {
   return song.bars[nb].chords[0];
 }
 function showStageChord(c, nx, bar) {
+  if (improOn) renderImpro(c, nx);
   $('#st-name').textContent = c.name;
-  $('#st-dg').innerHTML = c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? song.flat }) : '';
+  $('#st-dg').innerHTML = c.v ? chordDiagram(c.v.frets, c.root, c.q, { flat: toneFlat(c) }) : '';
   $('#st-nname').textContent = nx ? nx.name : '';
-  $('#st-ndg').innerHTML = nx && nx.v ? chordDiagram(nx.v.frets, nx.root, nx.q, { flat: nx.fl ?? song.flat }) : '';
+  $('#st-ndg').innerHTML = nx && nx.v ? chordDiagram(nx.v.frets, nx.root, nx.q, { flat: toneFlat(nx) }) : '';
   $('#st-pos').textContent = `Mesure ${bar + 1} / ${song.bars.length}`;
   const m = $('.st-main'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash');
+}
+
+// ------------------------------------------------------------ Impro guidée
+let improOn = false, improLo = null, improNext = null;
+function setImpro(on) {
+  improOn = on;
+  $('#st-impro').classList.toggle('on', on);
+  $('#st-impro').textContent = on ? '🎸 Accords' : '🎶 Impro';
+  $('#st-imp').hidden = !on;
+  $('#stage').classList.toggle('impro', on);
+  if (on && improLo === null) {
+    const f = mod12(song.key - 4); // fondamentale sur la corde de Mi grave
+    improLo = f === 0 ? 0 : Math.max(0, f - 1);
+  }
+}
+function guideTones(root, q) {
+  const iv = CHORDS[q].iv.map(i => i % 12);
+  const third = iv.find(i => i === 3 || i === 4), sev = iv.find(i => i === 10 || i === 11 || (q === 'dim7' && i === 9));
+  return [third, sev].filter(i => i !== undefined).map(i => ({ pc: mod12(root + i), lab: i === 3 || i === 4 ? 'tierce' : 'septième' }));
+}
+function renderImpro(c, nx) {
+  improNext = nx;
+  const lvl = S.level;
+  const global = scaleForProgression(song);
+  // Débutant : une seule gamme (pentatonique) pour toute la grille ; sinon une gamme par accord
+  let tonic, sk;
+  if (lvl === 'deb' && global) { tonic = song.key; sk = global === 'phrygDom' ? 'phrygDom' : song.style === 'blues' ? 'bluesMin' : song.mode === 'minor' ? 'pentaMin' : 'penta'; }
+  else { tonic = c.root; sk = chordScaleKey(c); }
+  const fl = toneFlat(c);
+  const nm = pc => noteName(pc, fl);
+  let tip, targets = [];
+  if (lvl === 'deb') {
+    tip = `Reste dans cette gamme sur toute la grille. Les notes cerclées de blanc sont celles de <b>${esc(c.name)}</b> : termine tes phrases dessus.`;
+    targets = [c.root];
+  } else if (lvl === 'int' || !nx || nx === c) {
+    const t3 = guideTones(c.root, c.q)[0];
+    targets = t3 ? [t3.pc] : [c.root];
+    tip = t3 ? `Vise la <b>tierce</b> de ${esc(c.name)} : <b>${nm(t3.pc)}</b> (anneau jaune). C'est elle qui fait entendre l'accord.` : `Vise la fondamentale <b>${nm(c.root)}</b>.`;
+  } else {
+    // Avancé : notes guides (tierce, septième) et leur résolution la plus proche vers l'accord suivant
+    const g = guideTones(c.root, c.q), n = guideTones(nx.root, nx.q);
+    targets = g.map(x => x.pc);
+    const moves = g.map(x => {
+      let best = null;
+      for (const y of n) { const d = Math.min(mod12(y.pc - x.pc), mod12(x.pc - y.pc)); if (!best || d < best.d) best = { y, d }; }
+      return best ? `${nm(x.pc)} (${x.lab}) → ${noteName(best.y.pc, toneFlat(nx))} (${best.y.lab} de ${esc(nx.name)})${best.d === 0 ? ', note commune' : best.d === 1 ? ', ½ ton' : best.d === 2 ? ', 1 ton' : ''}` : '';
+    }).filter(Boolean);
+    tip = `Notes guides (anneaux jaunes) : ${moves.join(' · ')}.`;
+  }
+  const tones = CHORDS[c.q].iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${nm(c.root + i)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
+  $('#st-imp').innerHTML = `
+    <div class="imp-head"><div class="imp-name">${esc(c.name)}</div><div class="imp-next">ensuite <b>${esc(nx ? nx.name : '')}</b></div></div>
+    <div class="imp-sc">${noteName(tonic, song.flat)} ${SCALES[sk].name}</div>
+    <div class="fbw">${fretboard(tonic, SCALES[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q, lo: improLo, frets: 7, cls: 'fbz', highlight: targets })}</div>
+    <div class="imp-pos"><button class="btn sec sm" data-lo="-2">◀ Manche</button><span class="small muted">Cases ${improLo + (improLo ? 1 : 0)} à ${improLo + 7}</span><button class="btn sec sm" data-lo="2">Manche ▶</button></div>
+    <div class="tones">${tones}</div>
+    <div class="imp-tip">${tip}</div>`;
 }
 function stageBeat(bar, beat, from, to) {
   if (!stageOpen) return;
@@ -418,6 +501,17 @@ function stageBeat(bar, beat, from, to) {
 }
 function bindStage() {
   $('#st-x').onclick = closeStage;
+  $('#st-impro').onclick = () => {
+    setImpro(!improOn);
+    const cs = song.bars[stageCfg.from].chords;
+    showStageChord(cs[0], nextChordAfter(stageCfg.from, 0, stageCfg.from, stageCfg.to), stageCfg.from);
+    if (audio.isPlaying()) { audio.stop(); startPlay(); }
+  };
+  $('#st-imp').onclick = e => {
+    const b = e.target.closest('[data-lo]'); if (!b) return;
+    improLo = Math.max(0, Math.min(12, improLo + +b.dataset.lo));
+    const c = song.chords[stageCur >= 0 ? stageCur : 0]; renderImpro(c, improNext || c);
+  };
   $('#st-play').onclick = togglePlay;
   $$('#stage .bpm button').forEach(b => b.onclick = () => {
     bpm = Math.max(40, Math.min(240, bpm + +b.dataset.d)); updateBpmLabels();
@@ -469,7 +563,7 @@ function sheetSVG() {
       cells += `<text x="${cx + w / 2}" y="${y + 50}" fill="#eef2ff" font-size="${b.chords.length > 1 ? 22 : 28}" font-weight="800" text-anchor="middle">${esc(c.name)}</text>`;
       if (c.v) {
         const dw = Math.min(w - 10, 150), dh = dw * 1.2;
-        cells += chordDiagram(c.v.frets, c.root, c.q, { flat: c.fl ?? s.flat }).replace('<svg ', `<svg x="${cx + (w - dw) / 2}" y="${y + 62}" width="${dw}" height="${dh}" `);
+        cells += chordDiagram(c.v.frets, c.root, c.q, { flat: toneFlat(c) }).replace('<svg ', `<svg x="${cx + (w - dw) / 2}" y="${y + 62}" width="${dw}" height="${dh}" `);
       }
       cells += `<text x="${cx + w / 2}" y="${y + ch - 30}" fill="#94a3b8" font-size="15" text-anchor="middle">${esc(c.rn)}${b.chords.length > 1 ? '' : ' · ' + esc(FN_S[c.fn] || '')}</text>`;
     });
@@ -602,8 +696,8 @@ function fillExercise(d, ex) {
     const show = () => {
       const [a, b] = pairs[pi];
       body.innerHTML = `<h3>Paire ${pi + 1} / ${pairs.length}</h3><div class="row" style="justify-content:center;text-align:center">
-        <div style="flex:0 0 130px"><b>${esc(a.name)}</b>${chordDiagram(a.v.frets, a.root, a.q, { flat: a.fl ?? song.flat })}</div>
-        <div style="flex:0 0 130px"><b>${esc(b.name)}</b>${chordDiagram(b.v.frets, b.root, b.q, { flat: b.fl ?? song.flat })}</div></div>
+        <div style="flex:0 0 130px"><b>${esc(a.name)}</b>${chordDiagram(a.v.frets, a.root, a.q, { flat: toneFlat(a) })}</div>
+        <div style="flex:0 0 130px"><b>${esc(b.name)}</b>${chordDiagram(b.v.frets, b.root, b.q, { flat: toneFlat(b) })}</div></div>
         <div class="timer" id="ch-timer">1:00</div>
         <div class="btns" style="justify-content:center"><button class="btn" id="ch-go">⏱ Démarrer 1 minute</button><button class="btn sec" id="ch-next">Paire suivante →</button></div>
         <div class="row" style="margin-top:10px"><input type="number" id="ch-n" min="0" max="200" placeholder="Nombre de changements"><button class="btn ok" id="ch-save" style="flex:0 0 auto">Enregistrer</button></div>
@@ -682,6 +776,7 @@ function exoToggle(btn, label, start) {
   exoBtn = null;
   if (wasMe) return;
   btn.dataset.label = label;
+  activity = 'exo';
   start();
   exoBtn = btn; btn.textContent = '■ Arrêter'; btn.classList.add('on');
 }
@@ -691,47 +786,91 @@ let ear = load('glab2_ear', { ok: 0, tot: 0, streak: 0, best: 0 });
 const EAR_MODES = {
   mm:   { name:'Majeur ou mineur ?', lvl:'deb' },
   deg:  { name:'Quel degré ?', lvl:'deb' },
+  grid: { name:'Les accords de ma grille', lvl:'deb' },
+  cad:  { name:'Cadences', lvl:'deb' },
+  prog: { name:'Dictée de grille', lvl:'int' },
   iv:   { name:'Intervalles', lvl:'deb' },
   qual: { name:'Type d\'accord (7e)', lvl:'int' },
   fb:   { name:'Notes du manche', lvl:'deb' }
 };
+const CADS = [
+  { n:'Parfaite (V → I)', seq:[[0,''],[5,''],[7,'7'],[0,'']], why:'La dominante (V7) se résout sur la tonique : sensation de point final. C\'est la fin de presque toutes les chansons.' },
+  { n:'Plagale (IV → I)', seq:[[0,''],[7,''],[5,''],[0,'']], why:'La sous-dominante revient à la tonique : fin plus douce, le « Amen » des églises.' },
+  { n:'Demi-cadence (→ V)', seq:[[0,''],[9,'m'],[5,''],[7,'']], why:'La phrase s\'arrête sur la dominante : ça reste en suspens, comme une virgule ou une question.' },
+  { n:'Rompue (V → vi)', seq:[[0,''],[5,''],[7,'7'],[9,'m']], why:'On attend la tonique et on tombe sur le vi mineur : effet de surprise, souvent pour relancer la phrase.', lvl:'int' }
+];
+function earDegSet() {
+  return S.level === 'deb' ? [['I',0,''],['IV',5,''],['V',7,''],['vi',9,'m']]
+    : [['I',0,''],['ii',2,'m'],['iii',4,'m'],['IV',5,''],['V',7,''],['vi',9,'m']].concat(S.level === 'adv' ? [['bVII',10,''],['iv',5,'m']] : []);
+}
 function renderEarHead() {
   $('#ear-score').innerHTML = `<span class="badge">Réussite : ${ear.tot ? Math.round(ear.ok / ear.tot * 100) : 0} %</span><span class="badge">Série : ${ear.streak} 🔥</span><span class="badge m">Record : ${ear.best} 🏆</span>`;
-  $('#ear-modes').innerHTML = Object.entries(EAR_MODES).map(([k, m]) => `<button class="btn sec sm" data-m="${k}">${m.name}</button>`).join('');
+  const sugg = J.EAR_PATH[S.level].find(k => !J.data().ear[k]) || J.EAR_PATH[S.level].filter(k => J.earRate(k) !== null).sort((a, b) => J.earRate(a) - J.earRate(b))[0];
+  $('#ear-modes').innerHTML = Object.entries(EAR_MODES).map(([k, m]) => { const r = J.earRate(k); return `<button class="btn sec sm ${k === sugg ? 'sug' : ''}" data-m="${k}">${m.name}${r !== null ? ` <small>${r} %</small>` : ''}</button>`; }).join('');
   $('#ear-modes').onclick = e => { const b = e.target.closest('button'); if (b) earQuestion(b.dataset.m); };
 }
-function earAnswer(ok, btn, goodVal, mode) {
+function earScore(ok, mode) {
   ear.tot++; if (ok) { ear.ok++; ear.streak++; ear.best = Math.max(ear.best, ear.streak); } else ear.streak = 0;
   save('glab2_ear', ear);
+  J.logEar(mode, ok); J.addTime(6, 'ear');
+  renderEarHead();
+}
+function earNext(mode, explain) {
+  const nx = document.createElement('div');
+  nx.innerHTML = `${explain ? `<div class="why">${explain}</div>` : ''}<div class="btns"><button class="btn">Question suivante →</button></div>`;
+  nx.querySelector('button').onclick = () => earQuestion(mode);
+  $('#ear-area').appendChild(nx);
+}
+function earAnswer(ok, btn, goodVal, mode, explain) {
+  earScore(ok, mode);
   $$('#ear-area .choices button').forEach(b => { b.disabled = true; if (b.dataset.v === goodVal) b.classList.add('good'); });
   if (!ok) btn.classList.add('bad');
-  renderEarHead();
-  const nx = document.createElement('div'); nx.className = 'btns';
-  nx.innerHTML = `<button class="btn">Question suivante →</button>`;
-  nx.firstChild.onclick = () => earQuestion(mode);
-  $('#ear-area').appendChild(nx);
+  earNext(mode, explain);
 }
 function voicedMidi(root, q) {
   const v = findVoicings(root, q, profileFor('strat', 'jazz', 'adv', q), 1)[0] || findVoicings(root, q, profileFor('acoustic', 'pop', 'int', q), 1)[0];
   return v.frets.map((f, s) => f >= 0 ? TUNING[s] + f : null).filter(x => x !== null);
 }
-function strumMidi(midis, t) { midis.forEach((m, i) => audio.playNote(t + i * 0.03, m, { timbre: 'acoustic', vel: 0.7, dur: 1.6 })); }
+const fretsMidi = fr => fr.map((f, s) => f >= 0 ? TUNING[s] + f : null).filter(x => x !== null);
+function strumMidi(midis, t, timbre = 'acoustic') { midis.forEach((m, i) => audio.playNote(t + i * 0.03, m, { timbre, vel: 0.7, dur: 1.6 })); }
+function playChordSeq(list, gap = 1.1) { const t = audio.getCtx().currentTime + 0.05; list.forEach((m, i) => strumMidi(m, t + i * gap)); }
 function earQuestion(mode) {
-  audio.ensureCtx();
+  audio.ensureCtx(); audio.stop();
   const area = $('#ear-area');
-  let q, choices, good, play;
+  let q, choices, good, play, explain = '';
+  if (mode === 'prog') return earProg();
   if (mode === 'mm') {
     const r = Math.floor(Math.random() * 12), minor = Math.random() < 0.5;
     good = minor ? 'Mineur' : 'Majeur'; choices = ['Majeur', 'Mineur'];
-    q = 'Écoutez l\'accord : majeur (joyeux) ou mineur (triste) ?';
+    q = 'Écoutez l\'accord : majeur (lumineux) ou mineur (sombre) ?';
+    explain = minor ? 'Mineur : la tierce est à 1 ton ½ de la fondamentale (tierce mineure), d\'où la couleur sombre.' : 'Majeur : la tierce est à 2 tons de la fondamentale (tierce majeure), d\'où la couleur lumineuse.';
     play = () => strumMidi(voicedMidi(r, minor ? 'm' : ''), audio.getCtx().currentTime + 0.05);
   } else if (mode === 'deg') {
     const key = Math.floor(Math.random() * 12);
-    const set = S.level === 'deb' ? [['I',0,''],['IV',5,''],['V',7,''],['vi',9,'m']] : [['I',0,''],['ii',2,'m'],['iii',4,'m'],['IV',5,''],['V',7,''],['vi',9,'m']].concat(S.level === 'adv' ? [['bVII',10,''],['iv',5,'m']] : []);
+    const set = earDegSet();
     const pick = rnd(set.slice(1));
     good = pick[0]; choices = set.map(x => x[0]);
     q = 'On entend d\'abord la tonique (I), puis un autre accord. Lequel ?';
-    play = () => { const t = audio.getCtx().currentTime + 0.05; strumMidi(voicedMidi(key, ''), t); strumMidi(voicedMidi(mod12(key + pick[1]), pick[2]), t + 1.3); };
+    play = () => playChordSeq([voicedMidi(key, ''), voicedMidi(mod12(key + pick[1]), pick[2])], 1.3);
+  } else if (mode === 'grid') {
+    if (!song || song.method === 'neo' || song.method === 'coltrane') { area.innerHTML = `<h2>${EAR_MODES.grid.name}</h2><p>Cet exercice utilise les accords de votre grille. Elle change de tonalité à chaque accord : choisissez une grille plus classique (Grilles célèbres, Fonctions tonales…).</p>`; return; }
+    const uniq = []; song.chords.forEach(c => { if (c.v && !uniq.find(u => u.rn === c.rn)) uniq.push(c); });
+    if (uniq.length < 2) { area.innerHTML = `<h2>${EAR_MODES.grid.name}</h2><p>Votre grille n'a qu'un seul accord : générez-en une autre.</p>`; return; }
+    const ton = uniq.find(c => c.off === 0) || null;
+    const pool = uniq.filter(c => c !== ton);
+    const pick = rnd(pool);
+    good = pick.rn; choices = uniq.map(c => c.rn);
+    q = `Grille actuelle (${esc(keyLabel(song))}). On entend la tonique, puis un accord de la grille, sans son nom. Lequel ?`;
+    const tonMidi = ton ? fretsMidi(ton.v.frets) : voicedMidi(song.key, song.mode === 'minor' ? 'm' : '');
+    explain = `C'était <b>${esc(pick.name)}</b> (${esc(pick.rn)}, ${esc(FN[pick.fn] || '')}). ${esc(pick.why || '')}`;
+    play = () => playChordSeq([tonMidi, fretsMidi(pick.v.frets)], 1.3);
+  } else if (mode === 'cad') {
+    const set = CADS.filter(c => !c.lvl || S.level !== 'deb');
+    const pick = rnd(set), key = Math.floor(Math.random() * 12);
+    good = pick.n; choices = set.map(c => c.n);
+    q = 'Écoutez les 4 accords : comment se termine la phrase ?';
+    explain = pick.why;
+    play = () => playChordSeq(pick.seq.map(([o, qq]) => voicedMidi(mod12(key + o), qq)), 0.95);
   } else if (mode === 'iv') {
     const IV = S.level === 'deb' ? [['Tierce maj.',4],['Quarte',5],['Quinte',7],['Octave',12]] : [['2de min.',1],['2de maj.',2],['Tierce min.',3],['Tierce maj.',4],['Quarte',5],['Triton',6],['Quinte',7],['6te min.',8],['6te maj.',9],['7e min.',10],['7e maj.',11],['Octave',12]];
     const pick = rnd(IV), base = 52 + Math.floor(Math.random() * 10);
@@ -751,10 +890,37 @@ function earQuestion(mode) {
     play = () => audio.playMidiSeq([TUNING[s] + f], 'acoustic');
   }
   area.innerHTML = `<h2>${EAR_MODES[mode].name}</h2><p>${q}</p><div class="btns"><button class="btn" id="ear-play">🔊 ${mode === 'fb' ? 'Écouter la réponse après' : 'Écouter / réécouter'}</button></div>
-    <div class="choices">${choices.map(c => `<button data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+    <div class="choices ${mode === 'cad' ? 'wide' : ''}">${choices.map(c => `<button data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
   if (mode !== 'fb') play();
   $('#ear-play').onclick = play;
-  area.querySelector('.choices').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; earAnswer(b.dataset.v === good, b, good, mode); if (mode === 'fb') play(); };
+  area.querySelector('.choices').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; earAnswer(b.dataset.v === good, b, good, mode, explain); if (mode === 'fb') play(); };
+}
+// Dictée : 4 accords, le premier est la tonique ; retrouver les 3 suivants dans l'ordre
+function earProg() {
+  const set = earDegSet(), key = Math.floor(Math.random() * 12);
+  const seq = [set[0]];
+  while (seq.length < 4) { const c = rnd(set); if (c !== seq[seq.length - 1]) seq.push(c); }
+  const ans = [];
+  const play = () => playChordSeq(seq.map(([, o, qq]) => voicedMidi(mod12(key + o), qq)), 1.0);
+  const area = $('#ear-area');
+  const slots = () => `<div class="slots">${seq.map((c, i) => `<span class="slot ${i === 0 ? 'fix' : ''} ${i === ans.length + 1 ? 'cur' : ''}">${i === 0 ? 'I' : esc(ans[i - 1] || '?')}</span>`).join('')}</div>`;
+  area.innerHTML = `<h2>${EAR_MODES.prog.name}</h2><p>4 accords : le premier est la tonique (I). Retrouvez les 3 suivants, dans l'ordre.</p>
+    <div class="btns"><button class="btn" id="ear-play">🔊 Écouter / réécouter</button><button class="btn sec" id="ear-undo">↩ Effacer</button></div>
+    <div id="ear-slots">${slots()}</div>
+    <div class="choices">${set.map(c => `<button data-v="${c[0]}">${c[0]}</button>`).join('')}</div>`;
+  play();
+  $('#ear-play').onclick = play;
+  $('#ear-undo').onclick = () => { if (ans.length && ans.length < 3) { ans.pop(); $('#ear-slots').innerHTML = slots(); } };
+  area.querySelector('.choices').onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.disabled || ans.length >= 3) return;
+    ans.push(b.dataset.v); $('#ear-slots').innerHTML = slots();
+    if (ans.length < 3) return;
+    const ok = ans.every((a, i) => a === seq[i + 1][0]);
+    $$('#ear-slots .slot').forEach((el, i) => { if (i) el.classList.add(ans[i - 1] === seq[i][0] ? 'good' : 'bad'); });
+    $$('#ear-area .choices button').forEach(x => x.disabled = true);
+    earScore(ok, 'prog');
+    earNext('prog', `Réponse : <b>${seq.map(c => c[0]).join(' – ')}</b>. Astuce : chantez la note grave de chaque accord (la basse) ; elle suffit souvent pour trouver le degré.`);
+  };
 }
 
 // ------------------------------------------------------------ Outils
@@ -780,7 +946,7 @@ function bindTools() {
   $$('#p-tools .bpm button').forEach(b => b.onclick = () => { mbpm = Math.max(30, Math.min(240, mbpm + +b.dataset.d)); upd(); if (audio.isPlaying()) audio.playMetronome(mbpm); });
   $('#mt-go').onclick = () => {
     if (audio.isPlaying()) { audio.stop(); $('#mt-go').textContent = '▶ Démarrer'; setPlayBtn(false); return; }
-    audio.playMetronome(mbpm); $('#mt-go').textContent = '■ Arrêter';
+    activity = 'exo'; audio.playMetronome(mbpm); $('#mt-go').textContent = '■ Arrêter';
   };
   $('#mt-tap').onclick = () => {
     const now = performance.now(); taps = taps.filter(t => now - t < 3000); taps.push(now);
@@ -798,8 +964,8 @@ function saveFav() {
 }
 function renderFavs() {
   const favs = load('glab2_favs', []);
-  if (!favs.length) { $('#fav-list').innerHTML = '<div class="card empty">Aucune grille sauvegardée. Appuyez sur ⭐ sous une grille pour la garder.</div>'; return; }
-  $('#fav-list').innerHTML = favs.map((f, i) => `<div class="card fav"><div class="t"><b>${esc(f.t)}</b><div class="muted small">${GUITARS[f.S.guitar].name} · ${STYLES[f.S.style].name} · ${esc(f.names.filter((v, k, a) => a.indexOf(v) === k).join(' '))}</div></div>
+  if (!favs.length) { $('#fav-list').innerHTML = '<div class="empty">Aucune grille sauvegardée. Appuyez sur ⭐ sous une grille pour la garder.</div>'; return; }
+  $('#fav-list').innerHTML = favs.map((f, i) => `<div class="fav item"><div class="t"><b>${esc(f.t)}</b><div class="muted small">${GUITARS[f.S.guitar].name} · ${STYLES[f.S.style].name} · ${esc(f.names.filter((v, k, a) => a.indexOf(v) === k).join(' '))}</div></div>
     <button class="btn sm" data-o="${i}">Ouvrir</button><button class="btn sec sm" data-x="${i}">🗑</button></div>`).join('');
   $('#fav-list').onclick = e => {
     const o = e.target.closest('[data-o]'), x = e.target.closest('[data-x]');
@@ -814,6 +980,96 @@ function renderFavs() {
   };
 }
 
+// ------------------------------------------------------------ Parcours (suivi de progression)
+let activity = 'grid';
+const QNAME = q => q === '' ? 'majeurs' : q === 'm' ? 'mineurs' : q === '5' ? 'power chords' : displayQ(q);
+function suggCtx() {
+  return { methods: METHODS, ear: EAR_MODES, styles: GUITARS[S.guitar].styles, styleName: k => STYLES[k].name, infl: INFL };
+}
+function renderNextTip() {
+  const el = $('#next-tip'); if (!el) return;
+  const s0 = J.suggestions(S, suggCtx())[0];
+  if (!s0) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<span>👉 Suite logique</span> ${s0.icon} ${esc(s0.title)}`;
+  el.onclick = () => doAct(s0.act);
+}
+function doAct(a) {
+  if (a.type === 'method') { S.method = a.method; renderSettings(); goTab('prog'); newSong(); toast(METHODS[a.method].name); }
+  else if (a.type === 'style') { S.style = a.style; S.pattern = 'auto'; renderSettings(); goTab('prog'); newSong(); toast(STYLES[a.style].name); }
+  else if (a.type === 'level') { S.level = a.level; renderSettings(); renderEarHead(); goTab('prog'); newSong(); toast('Nouveau niveau 🚀'); }
+  else if (a.type === 'exo') {
+    goTab('exo');
+    const d = $(`#exo-list details[data-id="${a.id}"]`);
+    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+  }
+  else if (a.type === 'ear') { goTab('ear'); earQuestion(a.mode); }
+  else if (a.type === 'impro') { goTab('prog'); openStage(true); }
+  else if (a.type === 'stage') { goTab('prog'); openStage(); $('.st-opt').open = true; }
+  else goTab(a.tab || 'prog');
+}
+function fmtMin(sec) { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
+function renderJournal() {
+  const D = J.data();
+  const wk = J.week(), wkSec = wk.reduce((a, d) => a + d.s, 0);
+  const maxS = Math.max(15 * 60, ...wk.map(d => d.s));
+  const total = Object.values(D.days).reduce((a, d) => a + (d.s || 0), 0);
+  const nChords = Object.keys(D.chords).length;
+  const sugg = J.suggestions(S, suggCtx());
+  const quals = Object.entries(D.quals).sort((a, b) => b[1] - a[1]);
+  const earRows = Object.entries(EAR_MODES).filter(([k]) => D.ear[k]).map(([k, m]) => {
+    const r = J.earRate(k);
+    return `<div class="erow"><span>${m.name}</span><div class="ebar"><i style="width:${r}%;background:${r >= 80 ? 'var(--ok)' : r >= 60 ? 'var(--warn)' : 'var(--bad)'}"></i></div><b>${r} %</b><small class="muted">${D.ear[k].tot} q.</small></div>`;
+  }).join('');
+  const meths = Object.keys(METHODS).filter(k => k !== 'auto');
+  $('#journal').innerHTML = `
+    <div class="card hl"><h2>📈 Mon parcours</h2>
+      <div class="stats">
+        <div><b>${J.streak()}</b><span>jour${J.streak() > 1 ? 's' : ''} de suite 🔥</span></div>
+        <div><b>${fmtMin(wkSec)}</b><span>cette semaine</span></div>
+        <div><b>${D.grids.length}</b><span>grilles jouées</span></div>
+        <div><b>${nChords}</b><span>accords différents</span></div>
+      </div>
+      <div class="week">${wk.map(d => `<div><i style="height:${Math.round(d.s / maxS * 100)}%" class="${d.s >= 60 ? 'ok' : ''}"></i><span>${d.label}</span></div>`).join('')}</div>
+      <p class="muted small">Temps compté quand l'app joue (grille, exercices, impro) et pendant l'entraînement de l'oreille. Total : ${fmtMin(total)}. Une journée compte dans la série à partir d'1 minute.</p>
+    </div>
+    <div class="card"><h2>👉 Ta suite logique</h2>
+      ${sugg.length ? sugg.map((x, i) => `<div class="sugg"><div class="si">${x.icon}</div><div class="st"><b>${esc(x.title)}</b><div class="small muted">${esc(x.why)}</div></div><button class="btn sm" data-sg="${i}">Y aller</button></div>`).join('') : '<p class="muted">Tout est à jour : continue sur ta lancée !</p>'}
+    </div>
+    <div class="card"><h2>🧭 Ce que tu as exploré</h2>
+      <h3>Types d'accords joués</h3>
+      <div class="chips">${quals.length ? quals.map(([q, n]) => `<span class="chip">${esc(QNAME(q))} <small>×${n}</small></span>`).join('') : '<span class="muted small">Rien encore : joue une grille jusqu\'au bout.</span>'}</div>
+      <h3>Méthodes harmoniques (${meths.filter(k => D.methods[k]).length}/${meths.length})</h3>
+      <div class="chips">${meths.map(k => `<span class="chip ${D.methods[k] ? 'on' : ''}">${D.methods[k] ? '✓ ' : ''}${esc(METHODS[k].name)}</span>`).join('')}</div>
+      <h3>Styles (${Object.keys(D.styles).length}/${Object.keys(STYLES).length})</h3>
+      <div class="chips">${Object.keys(STYLES).map(k => `<span class="chip ${D.styles[k] ? 'on' : ''}">${D.styles[k] ? '✓ ' : ''}${esc(STYLES[k].name)}</span>`).join('')}</div>
+    </div>
+    ${earRows ? `<div class="card"><h2>👂 Oreille (12 dernières réponses)</h2>${earRows}</div>` : ''}
+    <div class="card"><h2>🕘 Dernières grilles jouées</h2>
+      ${D.grids.length ? D.grids.slice(0, 8).map((g, i) => `<div class="fav item"><div class="t"><b>${esc(g.t)}</b><div class="muted small">${new Date(g.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} · ${esc(STYLES[g.style]?.name || '')} · ${esc(g.names.join(' '))}</div></div>${g.prog ? `<button class="btn sm" data-rg="${i}">Rejouer</button>` : ''}</div>`).join('') : '<p class="muted small">Une grille apparaît ici quand vous l\'avez écoutée ou jouée jusqu\'au bout.</p>'}
+    </div>`;
+  $('#journal').onclick = e => {
+    const sg = e.target.closest('[data-sg]'), rg = e.target.closest('[data-rg]');
+    if (sg) doAct(sugg[+sg.dataset.sg].act);
+    if (rg) {
+      const g = J.data().grids[+rg.dataset.rg];
+      S = Object.assign({}, DEF, g.S); renderSettings();
+      audio.stop(); setPlayBtn(false);
+      song = buildSong(g.prog, g.key, g.pat); bpm = g.bpm || STYLES[S.style].bpm; selected = 0;
+      renderSong(); goTab('prog');
+    }
+  };
+}
+function bindJournal() {
+  // temps de pratique : compté toutes les 5 s tant que l'app joue
+  setInterval(() => { if (audio.isPlaying() && document.visibilityState !== 'hidden') J.addTime(5, activity); }, 5000);
+  const rb = $('#j-reset');
+  rb.onclick = () => {
+    if (!rb.dataset.arm) { rb.dataset.arm = 1; rb.textContent = '⚠️ Toucher encore pour tout effacer'; setTimeout(() => { delete rb.dataset.arm; rb.textContent = '🗑 Effacer mon parcours'; }, 4000); return; }
+    J.resetAll(); delete rb.dataset.arm; rb.textContent = '🗑 Effacer mon parcours'; renderJournal(); renderNextTip(); renderEarHead(); toast('Parcours effacé');
+  };
+}
+
 // ------------------------------------------------------------ Navigation
 function goTab(p) {
   closeSheet(); closeStage();
@@ -822,6 +1078,7 @@ function goTab(p) {
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));
   if (p !== 'tools') { try { stopTuner(); } catch {} }
+  if (p === 'fav') renderJournal();
   window.scrollTo(0, 0);
 }
 
@@ -834,6 +1091,8 @@ bindMine();
 bindTools();
 renderEarHead();
 renderFavs();
+bindJournal();
+renderJournal();
 renderExercises();
 $('#sheet-x').onclick = closeSheet;
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };

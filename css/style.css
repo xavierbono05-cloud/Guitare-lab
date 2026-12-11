@@ -230,3 +230,58 @@ code { background: #0d1426; padding: 1px 5px; border-radius: 5px; font-size: .85
   .why, .tip { background: #fff !important; color: #000 !important; }
   .tab { border: 1px solid #ccc; }
 }
+
+/* Suite logique (barre rapide) */
+.next-tip { display: block; width: 100%; text-align: left; margin-top: 8px; border: 1px dashed #3b4a75; background: #0f1830; border-radius: 10px; padding: 8px 10px; font-size: .86rem; font-weight: 600; cursor: pointer; color: var(--txt); }
+.next-tip span { color: var(--acc); font-weight: 800; margin-right: 4px; }
+
+/* Parcours */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+@media (max-width: 480px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+.stats div { background: #0d1426; border: 1px solid var(--line); border-radius: 11px; padding: 8px 4px; }
+.stats b { display: block; font-size: 1.35rem; color: var(--pri); }
+.stats span { font-size: .75rem; color: var(--mut); }
+.week { display: flex; gap: 6px; height: 90px; align-items: flex-end; margin: 12px 0 4px; }
+.week div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.week i { width: 100%; max-width: 34px; min-height: 3px; background: #334155; border-radius: 5px 5px 2px 2px; }
+.week i.ok { background: linear-gradient(180deg, var(--pri), var(--pri2)); }
+.week span { font-size: .7rem; color: var(--mut); }
+.sugg { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.sugg:first-of-type { border-top: 0; }
+.sugg .si { font-size: 1.5rem; flex: none; }
+.sugg .st { flex: 1; min-width: 0; }
+.sugg .btn { flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .78rem; padding: 3px 9px; border-radius: 99px; background: #0d1426; border: 1px solid var(--line); color: var(--mut); }
+.chip.on { color: var(--txt); border-color: rgba(16,185,129,.5); background: rgba(16,185,129,.1); }
+.erow { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto auto; gap: 8px; align-items: center; font-size: .85rem; padding: 4px 0; }
+.ebar { height: 8px; background: #0d1426; border-radius: 4px; overflow: hidden; }
+.ebar i { display: block; height: 100%; }
+.fav.item { padding: 8px 0; border-top: 1px solid var(--line); }
+.fav.item:first-child { border-top: 0; }
+
+/* Oreille : suggestions, cadences, dictée */
+#ear-modes .btn.sug { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+#ear-modes .btn small { color: var(--mut); font-weight: 600; }
+.choices.wide { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.slots { display: flex; gap: 8px; justify-content: center; margin: 12px 0 4px; }
+.slot { min-width: 58px; text-align: center; padding: 10px 6px; border-radius: 10px; border: 2px dashed var(--line); font-weight: 800; font-size: 1.1rem; }
+.slot.fix { border-style: solid; color: var(--mut); }
+.slot.cur { border-color: var(--pri); }
+.slot.good { background: var(--ok); border-color: var(--ok); border-style: solid; }
+.slot.bad { background: var(--bad); border-color: var(--bad); border-style: solid; }
+
+/* Impro guidée (mode jeu) */
+.st-imp { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; overflow-y: auto; }
+.st-imp[hidden] { display: none; }
+.stage.impro .st-main { display: none; }
+.imp-head { display: flex; align-items: baseline; gap: 12px; justify-content: center; }
+.imp-name { font-size: clamp(2.2rem, 10vw, 3.6rem); font-weight: 900; line-height: 1; }
+.imp-next { color: var(--mut); font-size: 1rem; }
+.imp-next b { color: var(--txt); }
+.imp-sc { text-align: center; color: var(--pri); font-weight: 700; }
+.fb.fbz { min-width: 0; max-width: 760px; margin: 0 auto; }
+.fb.fbz .fb-l { font-size: 10px; }
+.imp-pos { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.st-imp .tones { justify-content: center; }
+.imp-tip { background: rgba(250,204,21,.08); border-left: 3px solid #facc15; padding: 8px 12px; border-radius: 8px; font-size: .95rem; color: #fef08a; max-width: 760px; margin: 0 auto; }
