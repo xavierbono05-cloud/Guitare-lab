@@ -26,6 +26,12 @@
   <section class="panel on" id="p-prog">
     <div class="card noprint quick">
       <div class="qrow"><div class="sum" id="sum"></div><button class="btn" id="gen">✨ Nouvelle grille</button></div>
+      <details id="mine"><summary>✍️ Jouer mes propres accords</summary>
+        <p class="muted small">Tapez vos accords séparés par des espaces. Utilisez « | » pour séparer les mesures si une mesure contient 2 accords. Exemples : <code>C G Am F</code> · <code>Dm7 G7 | Cmaj7 | A7</code> · <code>Lam Fa Do Sol</code></p>
+        <textarea id="mine-txt" rows="2" placeholder="C G Am F" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+        <div id="mine-err" class="small" style="color:#fca5a5"></div>
+        <button class="btn" id="mine-go">🎸 Analyser et jouer</button>
+      </details>
       <details id="settings"><summary>⚙️ Réglages (guitare, niveau, style, méthode…)</summary>
       <label class="lbl">Ma guitare</label>
       <div class="gtr" id="gtr"></div>
@@ -122,6 +128,36 @@
   <button data-p="fav"><span class="i">⭐</span>Favoris</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div class="stage" id="stage" aria-hidden="true">
+  <div class="st-top">
+    <button class="st-x" id="st-x" aria-label="Fermer">✕</button>
+    <div class="st-pos" id="st-pos">Mesure 1 / 8</div>
+    <div class="st-beats" id="st-beats"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="st-main">
+    <div class="st-now"><div class="st-name" id="st-name">–</div><div class="st-dg" id="st-dg"></div></div>
+    <div class="st-next"><div class="st-lab">Ensuite</div><div class="st-nname" id="st-nname">–</div><div class="st-ndg" id="st-ndg"></div></div>
+  </div>
+  <div class="st-ctl">
+    <div class="row st-row">
+      <button class="play" id="st-play" aria-label="Lecture">▶</button>
+      <div class="bpm"><button data-d="-5">−</button><span id="st-bpm">90 BPM</span><button data-d="5">+</button></div>
+      <button class="tg on" data-st="bass" title="Basse">𝄢</button>
+      <button class="tg on" data-st="drums" title="Batterie">🥁</button>
+    </div>
+    <details class="st-opt"><summary>🔁 Boucle et tempo progressif</summary>
+      <div class="row">
+        <label class="small">De la mesure <select id="st-from"></select></label>
+        <label class="small">à <select id="st-to"></select></label>
+      </div>
+      <div class="row">
+        <label class="small">Tempo progressif <select id="st-prog"><option value="0">Non</option><option value="2">+2 BPM par tour</option><option value="5">+5 BPM par tour</option></select></label>
+        <label class="small">jusqu'à <select id="st-max"></select></label>
+      </div>
+      <div class="small muted" id="st-info"></div>
+    </details>
+  </div>
+</div>
 <div class="sheet" id="sheet" aria-hidden="true"><div class="sheet-in" role="dialog" aria-modal="true"><button class="sheet-x" id="sheet-x" aria-label="Fermer">✕</button><div id="detail"></div></div></div>
 
 <script type="module" src="js/app.js"></script>
