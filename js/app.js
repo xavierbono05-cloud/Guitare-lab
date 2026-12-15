@@ -1,6 +1,6 @@
 import { KEYS, CHORDS, SCALES, mod12, noteName, simplify, enrich, roman, chordPcs, intervalLabel, intervalRole, scaleForChord, TUNING, SHARP, FR } from './theory.js';
 import { profileFor, findVoicings, voiceProgression } from './voicings.js';
-import { generate, METHODS } from './harmony.js';
+import { generate, METHODS, methodsFor } from './harmony.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
 import * as audio from './audio.js';
 import { chordDiagram, fretboard, roleColor, DEG_LEGEND } from './svg.js';
@@ -8,6 +8,7 @@ import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
 import * as J from './journal.js';
+import { scaleOptions, gridScaleOptions, ALL_SCALES } from './scales.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -53,9 +54,12 @@ const FN = { x:'Hors tonalité', T:'Tonique', SD:'Sous-dominante', D:'Dominante'
 
 // ------------------------------------------------------------ État
 const methodName = m => m === 'custom' ? 'Ma grille' : METHODS[m].name;
-const DEF = { guitar:'acoustic', level:'deb', style:'pop', key:'auto', method:'auto', nbars:8, pattern:'auto' };
+const DEF = { guitar:'acoustic', level:'deb', style:'pop', key:'auto', mode:'auto', tempo:'auto', method:'auto', nbars:8, pattern:'auto', locks:{ level:true } };
+const LOCKS = ['guitar','level','style','key','mode','tempo','method','nbars','pattern'];
+const LOCK_NAMES = { guitar:'guitare', level:'niveau', style:'style', key:'tonalité', mode:'mode', tempo:'tempo', method:'méthode', nbars:'longueur', pattern:'rythmique' };
 const firstVisit = !localStorage.getItem('glab2_settings');
 let S = Object.assign({}, DEF, load('glab2_settings', {}));
+S.locks = Object.assign({}, DEF.locks, S.locks || {});
 let song = null, selected = 0, playState = { guitar:true, bass:true, drums:true, metro:false }, bpm = 90;
 let history = load('glab2_hist', []);
 
@@ -75,14 +79,21 @@ function renderSettings() {
   $('#method').innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}" ${S.method === k ? 'selected' : ''}>${m.name}</option>`).join('');
   $('#method-desc').textContent = METHODS[S.method].desc;
   $('#nbars').value = S.nbars;
+  $('#mode').value = S.mode;
+  const tempos = []; for (let t = 50; t <= 200; t += 5) tempos.push(t);
+  if (S.tempo !== 'auto' && !tempos.includes(+S.tempo)) tempos.push(+S.tempo), tempos.sort((a, b) => a - b);
+  $('#tempo').innerHTML = `<option value="auto">Auto (${autoBpm()} BPM)</option>` + tempos.map(t => `<option value="${t}" ${String(S.tempo) === String(t) ? 'selected' : ''}>${t} BPM</option>`).join('');
+  $$('.lk').forEach(b => { const on = !!S.locks[b.dataset.lk]; b.classList.toggle('on', on); b.textContent = on ? '🔒' : '🔓'; b.title = on ? 'Verrouillé : le dé n\'y touche pas' : 'Ouvert : le dé peut le changer'; });
   const pats = patternsFor(S.style, S.level);
   if (S.pattern !== 'auto' && !pats.find(p => p.id === S.pattern)) S.pattern = 'auto';
   $('#pattern').innerHTML = `<option value="auto">Variée (au hasard)</option>` + pats.map(p => `<option value="${p.id}" ${S.pattern === p.id ? 'selected' : ''}>${p.name}</option>`).join('');
   const snd = SOUND[S.guitar];
   $('#gtip').innerHTML = `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}<br><span class="small">🎧 À écouter : ${INFL[S.style] || ''}</span>` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
   $('#top-sub').innerHTML = `${GUITARS[S.guitar].name} · ${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]}`;
-  const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n;
-  $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt} · ${S.nbars} mes.`;
+  const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n + (S.mode === 'minor' ? 'm' : '');
+  const modeTxt = S.mode === 'auto' || S.key !== 'auto' ? '' : S.mode === 'minor' ? ' · mineur' : ' · majeur';
+  const nLock = LOCKS.filter(k => S.locks[k]).length;
+  $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt}${modeTxt} · ${S.nbars} mes.${S.tempo !== 'auto' ? ' · ' + S.tempo + ' BPM' : ''}${nLock ? ` · 🔒${nLock}` : ''}`;
   save('glab2_settings', S);
   renderNextTip();
 }
@@ -94,7 +105,11 @@ function bindSettings() {
   $('#method').onchange = e => { S.method = e.target.value; renderSettings(); };
   $('#nbars').onchange = e => { S.nbars = +e.target.value; save('glab2_settings', S); };
   $('#pattern').onchange = e => { S.pattern = e.target.value; save('glab2_settings', S); };
-  $('#gen').onclick = () => { $('#settings').open = false; newSong(); };
+  $('#mode').onchange = e => { S.mode = e.target.value; renderSettings(); };
+  $('#tempo').onchange = e => { S.tempo = e.target.value; renderSettings(); if (song) { bpm = S.tempo === 'auto' ? autoBpm() : +S.tempo; updateBpmLabels(); } };
+  $('#settings').addEventListener('click', e => { const b = e.target.closest('.lk'); if (!b) return; e.preventDefault(); e.stopPropagation(); S.locks[b.dataset.lk] = !S.locks[b.dataset.lk]; renderSettings(); });
+  $('#gen').onclick = () => { $('#settings').open = false; $('#dice-note').textContent = ''; newSong(); };
+  $('#dice').onclick = () => { const b = $('#dice'); b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll'); surprise(); };
   if (firstVisit) $('#settings').open = true;
 }
 
@@ -143,6 +158,7 @@ function toneFlat(c) {
 function displayQ(q) { return q.replace('maj7', 'maj7').replace('m7b5', 'm7♭5').replace('7b9', '7♭9').replace('7#9', '7♯9').replace('#11', '♯11'); }
 
 function buildSong(prog, keyPc, patternId) {
+  gridPick = null; detailPick = null;
   const flat = useFlat(keyPc, prog.mode);
   const chords = [];
   prog.bars.forEach((bar, bi) => bar.forEach((c, k) => {
@@ -172,13 +188,53 @@ function buildSong(prog, keyPc, patternId) {
     title: prog.title, why: prog.why, tip: prog.tip };
 }
 
-function newSong(scroll = true) {
+function autoBpm() { return STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0); }
+// Génère une grille en respectant le mode demandé (majeur / mineur) quand c'est possible
+function genProg() {
+  let prog = null;
+  for (let i = 0; i < 30; i++) {
+    const p = generate({ style: S.style, method: S.method, bars: S.nbars, level: S.level, avoid: i < 15 ? history : [] });
+    if (S.mode === 'auto' || p.mode === S.mode) return p;
+    prog = prog || p;
+  }
+  toast(`Pas de grille ${S.mode === 'minor' ? 'mineure' : 'majeure'} avec ce style et cette méthode`);
+  return prog;
+}
+const pick = rnd;
+function pickW(w) { const e = Object.entries(w).filter(([, v]) => v > 0); let t = Math.random() * e.reduce((a, [, v]) => a + v, 0); for (const [k, v] of e) if ((t -= v) <= 0) return k; return e[0][0]; }
+// 🎲 Surprise : tire au hasard les réglages non verrouillés, en restant cohérent
+function surprise() {
+  const L = S.locks, changed = [];
+  const styleOk = (g, st) => GUITARS[g].styles.includes(st);
+  if (!L.level) { S.level = pick(['deb', 'int', 'adv']); changed.push('level'); }
+  if (!L.style && !L.guitar) { S.guitar = pick(Object.keys(GUITARS)); S.style = pick(GUITARS[S.guitar].styles); changed.push('guitar', 'style'); }
+  else if (!L.style) { S.style = pick(GUITARS[S.guitar].styles.filter(x => x !== S.style)) || S.style; changed.push('style'); }
+  else if (!L.guitar) { const gs = Object.keys(GUITARS).filter(g => styleOk(g, S.style)); if (gs.length) S.guitar = pick(gs.length > 1 ? gs.filter(g => g !== S.guitar) : gs); changed.push('guitar'); }
+  if (!L.method) { S.method = pickW(methodsFor(S.style)); changed.push('method'); }
+  if (!L.nbars) { S.nbars = pick([4, 8, 8, 8, 12, 16]); changed.push('nbars'); }
+  if (!L.pattern) { S.pattern = 'auto'; changed.push('pattern'); }
+  if (!L.mode) { S.mode = 'auto'; changed.push('mode'); }
+  if (!L.key) S.key = 'auto';
+  if (!L.tempo) { S.tempo = 'auto'; changed.push('tempo'); }
+  if (S.method === 'neo' && S.mode !== 'auto') S.method = 'auto';
+  newSong(true, true);
+  // fixe les valeurs tirées pour qu'elles soient visibles (et rejouables) dans les réglages
+  if (!L.mode) S.mode = song.mode;
+  if (!L.key) { S.key = String(song.key); changed.push('key'); }
+  if (!L.tempo) { const t = Math.round((autoBpm() + (Math.random() * 24 - 12)) / 5) * 5; bpm = Math.max(50, Math.min(200, t)); S.tempo = String(bpm); updateBpmLabels(); }
+  renderSettings();
+  const kept = LOCKS.filter(k => L[k]).map(k => LOCK_NAMES[k]);
+  $('#dice-note').textContent = `🎲 ${GUITARS[S.guitar].name} · ${STYLES[S.style].name} · ${keyLabel(song)} · ${bpm} BPM` + (kept.length ? ` — gardé : ${kept.join(', ')}` : '');
+}
+
+function newSong(scroll = true, fromDice = false) {
   audio.stop(); setPlayBtn(false);
-  const prog = generate({ style: S.style, method: S.method, bars: S.nbars, level: S.level, avoid: history });
+  if (!fromDice) $('#dice-note').textContent = '';
+  const prog = genProg();
   history = [prog.sig].concat(history.filter(h => h !== prog.sig)).slice(0, 40);
   save('glab2_hist', history);
   song = buildSong(prog, chooseKey(prog));
-  bpm = STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0);
+  bpm = S.tempo === 'auto' ? autoBpm() : +S.tempo;
   selected = 0;
   renderSong();
   if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -206,9 +262,16 @@ function renderSong() {
     const grp = s.bars.slice(i, i + per);
     lines.push(renderTabLine(grp.map(b => b.guitarEv), s.pattern, grp.map(b => b.chords.map(c => c.name))));
   }
-  const scaleHtml = scaleK ? `<div class="card"><h2>🎶 Gamme pour improviser sur toute la grille</h2>
-      <p><b>${noteName(s.key, s.flat)} ${SCALES[scaleK].name}</b> : ${SCALES[scaleK].iv.map(i => noteName(s.key + i, s.flat)).join(' – ')}</p>
-      <div class="fbw">${fretboard(s.key, SCALES[scaleK].iv, { flat: s.flat })}</div>
+  const gOpts = gridScaleOptions(s, scaleK);
+  if (!gOpts.find(o => o.sk === gridPick)) gridPick = scaleK;
+  const gCur = gOpts.find(o => o.sk === gridPick) || gOpts[0];
+  const scaleHtml = scaleK && gCur ? `<div class="card" id="grid-scale"><h2>🎶 Gammes pour improviser sur toute la grille</h2>
+      ${gOpts.length > 1 ? `<p class="muted small">Plusieurs gammes marchent : chacune donne une couleur différente. Touchez-en une pour la voir sur le manche.</p>
+      <div class="sc-chips" id="grid-chips">${gOpts.map(o => `<button class="sc-chip ${o.sk === gCur.sk ? 'on' : ''}" data-sk="${o.sk}">${esc(o.name)}${o.main ? ' ★' : ''}</button>`).join('')}</div>` : ''}
+      <p><b>${noteName(s.key, s.flat)} ${gCur.name}</b> : ${gCur.iv.map(i => noteName(s.key + i, s.flat)).join(' – ')}</p>
+      ${scaleInfoHtml(gCur)}
+      <p class="small ${gCur.ok === gCur.total ? 'ok-t' : 'muted'}">${gCur.ok === gCur.total ? `✓ Convient à tous les accords de la grille.` : `Convient à ${gCur.ok} accords sur ${gCur.total}. Sur ${esc(gCur.bad.join(', '))}, changez de gamme ou visez les notes de l'accord.`}</p>
+      <div class="fbw">${fretboard(s.key, gCur.iv, { flat: s.flat })}</div>
       ${degLegend()}
       <div class="btns"><button class="btn sec sm" id="play-scale">🔊 Écouter la gamme</button><button class="btn sm" data-impro>🎶 Impro guidée sur la grille</button></div></div>`
     : `<div class="card"><h2>🎶 Improviser</h2><p>Ici la tonalité change à chaque accord : improvisez avec les notes de chaque accord.</p><div class="btns"><button class="btn sm" data-impro>🎶 Impro guidée sur la grille</button></div></div>`;
@@ -256,7 +319,9 @@ function renderSong() {
   $('#b-stage').onclick = openStage;
   $$('[data-impro]').forEach(b => b.onclick = () => openStage(true));
   const ps = $('#play-scale');
-  if (ps) ps.onclick = () => { const iv = SCALES[scaleK].iv; const base = 52 + mod12(s.key - 4); audio.playMidiSeq(iv.map(i => base + i).concat([base + 12]), song.timbre, 0.3); };
+  if (ps) ps.onclick = () => playScale(s.key, gCur.iv);
+  const gc = $('#grid-chips');
+  if (gc) gc.onclick = e => { const b = e.target.closest('[data-sk]'); if (!b) return; gridPick = b.dataset.sk; const y = window.scrollY; renderSong(); window.scrollTo(0, y); };
   $('#player').classList.add('on');
   $('#pl-bpm').textContent = bpm + ' BPM';
   renderExercises();
@@ -266,6 +331,16 @@ function renderSong() {
 function chordScaleKey(c) {
   const code = ['sec','blues','tri'].includes(c.fn) ? (c.fn === 'tri' ? 'sec' : c.fn) : (song.scale === 'phrygDom' ? 'flam' : c.deg);
   return scaleForChord(c.q, song.style === 'blues' && c.q.includes('7') ? 'blues' : code);
+}
+let gridPick = null, detailPick = null;
+const improPick = {};
+function playScale(tonic, iv) { const base = 52 + mod12(tonic - 4); audio.playMidiSeq(iv.map(i => base + i).concat([base + 12]), song.timbre, 0.3); }
+function keyScaleOf(s) { return scaleForProgression(s); }
+function chordScaleOpts(c) { return scaleOptions(c, song, chordScaleKey(c), keyScaleOf(song), song.level === 'deb' ? 4 : 6); }
+function scaleInfoHtml(o, outFlat) {
+  const out = o.out && o.out.length ? ` · notes hors tonalité : <b>${o.out.map(p => noteName(p, outFlat ?? song.flat)).join(', ')}</b>` : '';
+  const tags = (o.tags || []).map(t => `<span class="sc-tag">${esc(t)}</span>`).join('');
+  return `<div class="sc-info">${tags}<div><b>Couleur :</b> ${esc(o.color)}${out}</div><div><b>Quand :</b> ${esc(o.when)}</div></div>`;
 }
 function degLegend() {
   return `<div class="legend">${DEG_LEGEND.map(([l, c, n]) => `<span><i style="background:${c}"></i>${l} ${n}</span>`).join('')}</div><p class="muted small">Chaque note indique son degré dans la gamme (b3 = tierce mineure, b7 = septième mineure…). Les couleurs aident à repérer les mêmes degrés d'une position à l'autre.</p>`;
@@ -277,6 +352,7 @@ function subsHtml(c) {
   return `<h3>Idées de substitution</h3><div class="subs">${subs.map(x => `<div><b>${esc(x.name)}</b> · ${esc(x.why)}</div>`).join('')}</div>`;
 }
 function openSheet(i) {
+  if (i !== selected) detailPick = null;
   selected = i;
   renderDetail();
   $('#sheet').classList.add('on'); $('#sheet').setAttribute('aria-hidden', 'false');
@@ -289,7 +365,8 @@ function renderDetail() {
   if (!c || !c.v) { $('#detail').innerHTML = ''; return; }
   const iv = CHORDS[c.q].iv;
   const tones = iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${noteName(c.root + i, toneFlat(c))} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
-  const sk = chordScaleKey(c);
+  const sOpts = chordScaleOpts(c);
+  const sCur = sOpts.find(o => o.sk === detailPick) || sOpts[0];
   const alts = findVoicings(c.root, c.q, profileFor(S.guitar, S.style, S.level, c.q), 5);
   const altHtml = alts.map((v, i) => `<button data-a="${i}" class="${v.frets.join() === c.v.frets.join() ? 'on' : ''}">${chordDiagram(v.frets, c.root, c.q, { flat: toneFlat(c) })}</button>`).join('');
   const prof = profileFor(S.guitar, S.style, S.level, c.q);
@@ -310,10 +387,15 @@ function renderDetail() {
     ${subsHtml(c)}
     <h3>Autres doigtés (${esc(prof.label || 'adaptés à votre guitare')})</h3>
     <div class="alts" id="alts">${altHtml}</div>
-    <h3>Improviser sur cet accord : ${noteName(c.root, song.flat)} ${SCALES[sk].name}</h3>
-    <div class="fbw">${fretboard(c.root, SCALES[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q })}</div>
+    <h3>Improviser sur cet accord : ${sOpts.length} gamme${sOpts.length > 1 ? 's' : ''} possible${sOpts.length > 1 ? 's' : ''}</h3>
+    <div class="sc-chips" id="d-chips">${sOpts.map(o => `<button class="sc-chip ${o.sk === sCur.sk ? 'on' : ''}" data-sk="${o.sk}">${esc(noteName(c.root, toneFlat(c)))} ${esc(o.name)}</button>`).join('')}</div>
+    ${scaleInfoHtml(sCur)}
+    <p class="small">${sCur.iv.map(i => noteName(c.root + i, toneFlat(c))).join(' – ')} <button class="btn sec sm" id="d-scale">🔊 Écouter</button></p>
+    <div class="fbw">${fretboard(c.root, sCur.iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q })}</div>
     <p class="muted small">Cerclées de blanc : les notes de l'accord (rouge = fondamentale, bleu = tierce, vert = quinte, orange = septième, violet = extensions). Atténuées : les autres notes de la gamme, colorées selon leur degré.</p>`;
   $('#d-strum').onclick = () => audio.strumChord(c.v.frets, song.timbre);
+  $('#d-scale').onclick = () => playScale(c.root, sCur.iv);
+  $('#d-chips').onclick = e => { const b = e.target.closest('[data-sk]'); if (!b) return; detailPick = b.dataset.sk; const st = $('.sheet-in').scrollTop; renderDetail(); $('.sheet-in').scrollTop = st; };
   const n = song.chords.length;
   $('#d-prev').onclick = () => openSheet((selected - 1 + n) % n);
   $('#d-next').onclick = () => openSheet((selected + 1) % n);
@@ -453,9 +535,19 @@ function renderImpro(c, nx) {
   const lvl = S.level;
   const global = scaleForProgression(song);
   // Débutant : une seule gamme (pentatonique) pour toute la grille ; sinon une gamme par accord
-  let tonic, sk;
-  if (lvl === 'deb' && global) { tonic = song.key; sk = global === 'phrygDom' ? 'phrygDom' : song.style === 'blues' ? 'bluesMin' : song.mode === 'minor' ? 'pentaMin' : 'penta'; }
-  else { tonic = c.root; sk = chordScaleKey(c); }
+  let tonic, sk, opts, pickKey;
+  if (lvl === 'deb' && global) {
+    tonic = song.key; pickKey = 'grid';
+    const def = global === 'phrygDom' ? 'phrygDom' : song.style === 'blues' ? 'bluesMin' : song.mode === 'minor' ? 'pentaMin' : 'penta';
+    opts = gridScaleOptions(song, global, 4);
+    if (!opts.find(o => o.sk === def)) opts.unshift({ sk: def, name: ALL_SCALES[def].name, iv: ALL_SCALES[def].iv });
+    sk = improPick.grid && opts.find(o => o.sk === improPick.grid) ? improPick.grid : def;
+  } else {
+    tonic = c.root; pickKey = c.root + ':' + c.q;
+    opts = chordScaleOpts(c);
+    sk = improPick[pickKey] && opts.find(o => o.sk === improPick[pickKey]) ? improPick[pickKey] : opts[0].sk;
+  }
+  const SC = ALL_SCALES;
   const fl = toneFlat(c);
   const nm = pc => noteName(pc, fl);
   let tip, targets = [];
@@ -480,8 +572,9 @@ function renderImpro(c, nx) {
   const tones = CHORDS[c.q].iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${nm(c.root + i)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
   $('#st-imp').innerHTML = `
     <div class="imp-head"><div class="imp-name">${esc(c.name)}</div><div class="imp-next">ensuite <b>${esc(nx ? nx.name : '')}</b></div></div>
-    <div class="imp-sc">${noteName(tonic, song.flat)} ${SCALES[sk].name}</div>
-    <div class="fbw">${fretboard(tonic, SCALES[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q, lo: improLo, frets: 7, cls: 'fbz', highlight: targets })}</div>
+    <div class="imp-sc">${noteName(tonic, song.flat)} ${SC[sk].name}</div>
+    ${opts.length > 1 ? `<div class="sc-chips imp-chips" data-pk="${pickKey}">${opts.map(o => `<button class="sc-chip ${o.sk === sk ? 'on' : ''}" data-sk="${o.sk}">${esc(o.name)}</button>`).join('')}</div>` : ''}
+    <div class="fbw">${fretboard(tonic, SC[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q, lo: improLo, frets: 7, cls: 'fbz', highlight: targets })}</div>
     <div class="imp-pos"><button class="btn sec sm" data-lo="-2">◀ Manche</button><span class="small muted">Cases ${improLo + (improLo ? 1 : 0)} à ${improLo + 7}</span><button class="btn sec sm" data-lo="2">Manche ▶</button></div>
     <div class="tones">${tones}</div>
     <div class="imp-tip">${tip}</div>`;
@@ -508,6 +601,8 @@ function bindStage() {
     if (audio.isPlaying()) { audio.stop(); startPlay(); }
   };
   $('#st-imp').onclick = e => {
+    const ch = e.target.closest('[data-sk]');
+    if (ch) { improPick[ch.parentElement.dataset.pk] = ch.dataset.sk; const c = song.chords[stageCur >= 0 ? stageCur : 0]; renderImpro(c, improNext || c); return; }
     const b = e.target.closest('[data-lo]'); if (!b) return;
     improLo = Math.max(0, Math.min(12, improLo + +b.dataset.lo));
     const c = song.chords[stageCur >= 0 ? stageCur : 0]; renderImpro(c, improNext || c);

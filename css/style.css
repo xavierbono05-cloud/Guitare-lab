@@ -285,3 +285,24 @@ code { background: #0d1426; padding: 1px 5px; border-radius: 5px; font-size: .85
 .imp-pos { display: flex; justify-content: center; align-items: center; gap: 10px; }
 .st-imp .tones { justify-content: center; }
 .imp-tip { background: rgba(250,204,21,.08); border-left: 3px solid #facc15; padding: 8px 12px; border-radius: 8px; font-size: .95rem; color: #fef08a; max-width: 760px; margin: 0 auto; }
+
+/* Gammes multiples */
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.sc-chip { font: inherit; font-size: .82rem; font-weight: 600; padding: 6px 11px; border-radius: 99px; background: #0d1426; border: 1px solid var(--line); color: var(--mut); cursor: pointer; }
+.sc-chip.on { color: var(--txt); border-color: var(--pri); background: rgba(56,189,248,.14); }
+.sc-info { background: #0d1426; border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: .88rem; margin: 6px 0; }
+.sc-info > div { margin-top: 2px; }
+.sc-tag { display: inline-block; font-size: .7rem; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: rgba(16,185,129,.15); color: #6ee7b7; margin: 0 5px 3px 0; }
+.ok-t { color: #6ee7b7; }
+.imp-chips { justify-content: center; margin: 4px 0; }
+.imp-chips .sc-chip { padding: 4px 9px; font-size: .78rem; }
+
+/* Mode surprise : cadenas et dé */
+.lk { border: 0; background: transparent; cursor: pointer; font-size: .95rem; padding: 0 4px; margin-left: 4px; opacity: .55; vertical-align: middle; }
+.lk.on { opacity: 1; }
+label.lbl.wl { display: flex; align-items: center; }
+.btn.dice { font-size: 1.25rem; padding: 10px 13px; background: linear-gradient(135deg, #f59e0b, #d97706); }
+.dice-note { font-size: .82rem; color: #fde68a; margin-top: 8px; }
+.dice-note:empty { display: none; }
+@keyframes roll { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.btn.dice.roll { animation: roll .45s ease-out; }
