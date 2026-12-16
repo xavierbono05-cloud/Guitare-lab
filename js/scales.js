@@ -134,3 +134,12 @@ export function gridScaleOptions(song, mainScale, max = 6) {
   res.sort((a, b) => (b.main - a.main) || (SIMPLE.includes(b.sk) - SIMPLE.includes(a.sk)) || (b.cover - a.cover));
   return res.slice(0, max);
 }
+
+// Couleur d'identité de chaque gamme (badge, puces, notes de la gamme sur le manche d'impro)
+export const SCALE_COLOR = {
+  penta:'#4ade80', pentaMin:'#38bdf8', bluesMin:'#60a5fa', bluesMaj:'#86efac',
+  ionian:'#fbbf24', lydian:'#c4b5fd', mixolydian:'#fb923c', dorian:'#2dd4bf', aeolian:'#818cf8',
+  phrygian:'#f472b6', locrian:'#94a3b8', harmMin:'#e879f9', melMin:'#a78bfa', phrygDom:'#fb7185',
+  altered:'#f87171', dimHW:'#cbd5e1', lydDom:'#fdba74', wholeTone:'#d9f99d', harmMaj:'#fcd34d'
+};
+export const scaleColor = sk => SCALE_COLOR[sk] || '#94a3b8';
