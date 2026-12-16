@@ -86,3 +86,53 @@ export function fretboard(tonicPc, scaleIv, opts = {}) {
   for (let f = lo + 1; f <= lo + frets; f++) s += `<text x="${cx(f)}" y="${H - 4}" class="fb-n" text-anchor="middle">${f}</text>`;
   return s + '</svg>';
 }
+
+// Manche d'impro hiérarchisé :
+//  1. notes de l'accord en cours : pastilles pleines, couleur du rôle (R, 3, 5, 7), contour blanc ;
+//  2. notes de la gamme active : pastilles teintées de la couleur de la gamme ;
+//  3. notes ajoutées par les autres gammes possibles : simple contour pointillé (option) ;
+//  + anneau jaune = note à viser, anneau vert pointillé = note de l'accord suivant (visible juste avant le changement),
+//  + point blanc = note nouvelle par rapport à l'accord précédent, petit rond barré = note qui disparaît.
+export function improBoard(tonicPc, scaleIv, o = {}) {
+  const frets = o.frets || 7, lo = o.lo || 0, flat = o.flat;
+  const chord = o.chordPcs || [], root = o.chordRoot ?? tonicPc;
+  const hl = o.highlight || [], ant = o.nextPcs || [], fresh = o.newPcs || [], gone = o.gonePcs || [];
+  const others = o.others || []; // [{ pcs:[...], color }]
+  const scCol = o.scaleColor || '#38bdf8';
+  const W = 40 + frets * 46, H = 6 * 22 + 30;
+  const cx = f => f === 0 ? 16 : 30 + (f - lo - 0.5) * 46;
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="fb fbz ib" role="img" aria-label="Manche">`;
+  s += `<rect x="30" y="8" width="${frets * 46}" height="${5 * 22 + 12}" fill="#1e1b16" rx="3"/>`;
+  for (const m of [3, 5, 7, 9, 15, 17]) if (m > lo && m <= lo + frets) s += `<circle cx="${cx(m)}" cy="69" r="4" fill="#5b5346"/>`;
+  if (12 > lo && 12 <= lo + frets) s += `<circle cx="${cx(12)}" cy="47" r="4" fill="#5b5346"/><circle cx="${cx(12)}" cy="91" r="4" fill="#5b5346"/>`;
+  for (let k = 0; k <= frets; k++) s += `<line x1="${30 + k * 46}" y1="8" x2="${30 + k * 46}" y2="130" stroke="${k === 0 && lo === 0 ? '#e5e7eb' : '#8b8577'}" stroke-width="${k === 0 && lo === 0 ? 4 : 1.5}"/>`;
+  for (let line = 0; line < 6; line++) s += `<line x1="30" y1="${14 + line * 22}" x2="${30 + frets * 46}" y2="${14 + line * 22}" stroke="#cbd5e1" stroke-width="${0.8 + line * 0.25}"/>`;
+  const scale = scaleIv.map(i => mod12(tonicPc + i));
+  for (let line = 0; line < 6; line++) {
+    const st = 5 - line, y = 14 + line * 22;
+    for (let f = lo === 0 ? 0 : lo + 1; f <= lo + frets; f++) {
+      const pc = mod12(TUNING[st] + f), x = cx(f);
+      const inC = chord.includes(pc), inS = scale.includes(pc);
+      let g = '';
+      if (inC) {
+        const iv = mod12(pc - root);
+        g += `<circle cx="${x}" cy="${y}" r="10.5" fill="${roleColor(intervalRole(iv))}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 3.6}" class="fb-l" fill="#fff" text-anchor="middle">${o.labels === 'notes' ? noteName(pc, flat) : intervalLabel(iv, o.q)}</text>`;
+      } else if (inS) {
+        const lab = o.labels === 'notes' ? noteName(pc, flat) : SC_LAB[mod12(pc - tonicPc)];
+        const fill = o.degColors ? DEG_COL[mod12(pc - tonicPc)] : scCol;
+        g += `<circle cx="${x}" cy="${y}" r="8.5" fill="${fill}" fill-opacity="${o.degColors ? .55 : .32}" stroke="${fill}" stroke-width="1.6"/><text x="${x}" y="${y + 3.4}" class="fb-l" fill="#fff" text-anchor="middle">${lab}</text>`;
+      } else {
+        const oth = others.find(t => t.pcs.includes(pc));
+        if (oth) g += `<circle cx="${x}" cy="${y}" r="7.5" fill="none" stroke="${oth.color}" stroke-width="1.6" stroke-dasharray="3 2.2" opacity=".85"/><text x="${x}" y="${y + 3}" class="fb-o" fill="${oth.color}" text-anchor="middle">${noteName(pc, flat)}</text>`;
+        else if (gone.includes(pc)) g += `<g class="gone"><circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#64748b" stroke-width="1.4"/><line x1="${x - 4}" y1="${y + 4}" x2="${x + 4}" y2="${y - 4}" stroke="#64748b" stroke-width="1.4"/></g>`;
+        else continue;
+      }
+      if (hl.includes(pc)) g += `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="#facc15" stroke-width="2.6"/>`;
+      if (ant.includes(pc)) g += `<circle class="antr" cx="${x}" cy="${y}" r="16.5" fill="none" stroke="#a3e635" stroke-width="2.2" stroke-dasharray="4 3"/>`;
+      if ((inC || inS) && fresh.includes(pc)) g += `<circle cx="${x + 8}" cy="${y - 8}" r="3.6" fill="#fff" stroke="#0b1020" stroke-width="1"/>`;
+      s += `<g class="${(inC || inS) && fresh.includes(pc) ? 'nw' : ''}">${g}</g>`;
+    }
+  }
+  for (let f = lo + 1; f <= lo + frets; f++) s += `<text x="${cx(f)}" y="${H - 4}" class="fb-n" text-anchor="middle">${f}</text>`;
+  return s + '</svg>';
+}

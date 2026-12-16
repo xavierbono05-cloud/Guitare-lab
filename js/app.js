@@ -3,12 +3,12 @@ import { profileFor, findVoicings, voiceProgression } from './voicings.js';
 import { generate, METHODS, methodsFor } from './harmony.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
 import * as audio from './audio.js';
-import { chordDiagram, fretboard, roleColor, DEG_LEGEND } from './svg.js';
+import { chordDiagram, fretboard, improBoard, roleColor, DEG_LEGEND } from './svg.js';
 import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './exercises.js';
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
 import * as J from './journal.js';
-import { scaleOptions, gridScaleOptions, ALL_SCALES } from './scales.js';
+import { scaleOptions, gridScaleOptions, ALL_SCALES, SCALE_INFO, scaleColor } from './scales.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -412,12 +412,39 @@ function renderDetail() {
 }
 
 // ------------------------------------------------------------ Lecture
-let wakeLock = null;
-async function lockScreen(on) {
+// Écran allumé : pendant la lecture, le mode jeu, l'accordeur… ou tout le temps si l'option 🔆 est activée.
+// Le verrou est relâché par le navigateur quand l'app passe en arrière-plan : on le reprend au retour.
+let wakeLock = null, wakeBusy = false, awakeAlways = load('glab2_awake', false), tunerOn = false;
+const wakeOk = 'wakeLock' in navigator;
+function wantAwake() { return document.visibilityState === 'visible' && (awakeAlways || stageOpen || tunerOn || audio.isPlaying()); }
+async function syncWake() {
+  if (!wakeOk || wakeBusy) return updAwakeBtn();
+  const want = wantAwake();
+  wakeBusy = true;
   try {
-    if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    if (want && !wakeLock) {
+      const w = await navigator.wakeLock.request('screen');
+      wakeLock = w; w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; updAwakeBtn(); });
+    } else if (!want && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
   } catch {}
+  wakeBusy = false;
+  updAwakeBtn();
+}
+function lockScreen() { setTimeout(syncWake, 0); }
+function updAwakeBtn() {
+  const b = $('#awake'); if (!b) return;
+  b.classList.toggle('on', awakeAlways); b.classList.toggle('lit', !!wakeLock);
+  b.title = awakeAlways ? 'Écran toujours allumé (touchez pour revenir au mode automatique)' : 'Écran allumé seulement pendant la lecture (touchez pour le garder toujours allumé)';
+}
+function bindAwake() {
+  document.addEventListener('visibilitychange', syncWake);
+  setInterval(syncWake, 3000); // suit la lecture, les exercices et le métronome
+  $('#awake').onclick = () => {
+    if (!wakeOk) { toast('Ce navigateur ne sait pas garder l\u2019écran allumé : réglez la mise en veille dans les réglages du téléphone.'); return; }
+    awakeAlways = !awakeAlways; save('glab2_awake', awakeAlways); syncWake();
+    toast(awakeAlways ? '🔆 Écran toujours allumé tant que l\u2019app est ouverte' : '🔅 Écran allumé seulement pendant la lecture');
+  };
+  updAwakeBtn();
 }
 function setPlayBtn(on) {
   $('#pl-play').textContent = on ? '■' : '▶';
@@ -469,6 +496,7 @@ function openStage(impro = false) {
   if (!song) return;
   audio.stop(); setPlayBtn(false);
   stageOpen = true;
+  improCur = improPrev = null;
   J.mark('stage');
   setImpro(impro === true);
   const n = song.bars.length;
@@ -530,36 +558,65 @@ function guideTones(root, q) {
   const third = iv.find(i => i === 3 || i === 4), sev = iv.find(i => i === 10 || i === 11 || (q === 'dim7' && i === 9));
   return [third, sev].filter(i => i !== undefined).map(i => ({ pc: mod12(root + i), lab: i === 3 || i === 4 ? 'tierce' : 'septième' }));
 }
+// Réglages d'affichage du manche d'impro (mémorisés)
+const improView = Object.assign({ others: false, deg: false, mod: false }, load('glab2_impview', {}));
+let improCur = null, improPrev = null; // gamme affichée sur l'accord en cours / sur l'accord précédent
+const chordKey = c => c.root + ':' + c.q;
+// Gamme à utiliser sur un accord (débutant : une gamme pour toute la grille, sauf en mode « changements »)
+function improScale(c) {
+  const global = scaleForProgression(song);
+  if (S.level === 'deb' && global && !improView.mod) {
+    const def = global === 'phrygDom' ? 'phrygDom' : song.style === 'blues' ? 'bluesMin' : song.mode === 'minor' ? 'pentaMin' : 'penta';
+    const opts = gridScaleOptions(song, global, 4).map(o => Object.assign({ tonic: song.key }, o));
+    if (!opts.find(o => o.sk === def)) opts.unshift({ sk: def, tonic: song.key, name: ALL_SCALES[def].name, iv: ALL_SCALES[def].iv });
+    const sk = improPick.grid && opts.find(o => o.sk === improPick.grid) ? improPick.grid : def;
+    return { tonic: song.key, sk, opts, pickKey: 'grid' };
+  }
+  const opts = chordScaleOpts(c), pickKey = chordKey(c);
+  const sk = improPick[pickKey] && opts.find(o => o.sk === improPick[pickKey]) ? improPick[pickKey] : opts[0].sk;
+  return { tonic: c.root, sk, opts, pickKey };
+}
+const scPcs = (tonic, sk) => ALL_SCALES[sk].iv.map(i => mod12(tonic + i));
+const scDot = sk => `<i class="sc-dot" style="background:${scaleColor(sk)}"></i>`;
+function keyPcsOf() {
+  const k = keyScaleOf(song) || (song.mode === 'minor' ? 'aeolian' : 'ionian');
+  const set = new Set(scPcs(song.key, ALL_SCALES[k] ? k : 'ionian'));
+  if (song.mode === 'minor') set.add(mod12(song.key + 11));
+  return set;
+}
+// « F → F♯ » : apparie les notes qui changent d'un demi-ton
+function changeText(fresh, gone, fl, flOld = fl) {
+  const nm = p => noteName(p, fl), nmo = p => noteName(p, flOld);
+  const used = new Set(), parts = [];
+  for (const f of fresh) {
+    const g = gone.find(x => !used.has(x) && (mod12(f - x) === 1 || mod12(x - f) === 1));
+    if (g !== undefined) { used.add(g); parts.push(`<b>${nmo(g)} → ${nm(f)}</b>`); } else parts.push(`<b>+ ${nm(f)}</b>`);
+  }
+  for (const g of gone) if (!used.has(g)) parts.push(`<b>− ${nmo(g)}</b>`);
+  return parts.join(', ');
+}
 function renderImpro(c, nx) {
   improNext = nx;
+  if (improCur && improCur.ck !== chordKey(c)) improPrev = improCur;
   const lvl = S.level;
-  const global = scaleForProgression(song);
-  // Débutant : une seule gamme (pentatonique) pour toute la grille ; sinon une gamme par accord
-  let tonic, sk, opts, pickKey;
-  if (lvl === 'deb' && global) {
-    tonic = song.key; pickKey = 'grid';
-    const def = global === 'phrygDom' ? 'phrygDom' : song.style === 'blues' ? 'bluesMin' : song.mode === 'minor' ? 'pentaMin' : 'penta';
-    opts = gridScaleOptions(song, global, 4);
-    if (!opts.find(o => o.sk === def)) opts.unshift({ sk: def, name: ALL_SCALES[def].name, iv: ALL_SCALES[def].iv });
-    sk = improPick.grid && opts.find(o => o.sk === improPick.grid) ? improPick.grid : def;
-  } else {
-    tonic = c.root; pickKey = c.root + ':' + c.q;
-    opts = chordScaleOpts(c);
-    sk = improPick[pickKey] && opts.find(o => o.sk === improPick[pickKey]) ? improPick[pickKey] : opts[0].sk;
-  }
+  const { tonic, sk, opts, pickKey } = improScale(c);
   const SC = ALL_SCALES;
   const fl = toneFlat(c);
   const nm = pc => noteName(pc, fl);
+  const pcs = scPcs(tonic, sk);
+  const scName = `${noteName(tonic, pickKey === 'grid' ? song.flat : fl)} ${SC[sk].name}`;
+  improCur = { ck: chordKey(c), pcs, sk, name: scName, chord: c.name, fl };
   let tip, targets = [];
   if (lvl === 'deb') {
-    tip = `Reste dans cette gamme sur toute la grille. Les notes cerclées de blanc sont celles de <b>${esc(c.name)}</b> : termine tes phrases dessus.`;
+    tip = pickKey === 'grid'
+      ? `Reste dans cette gamme sur toute la grille. Les grosses pastilles sont les notes de <b>${esc(c.name)}</b> : termine tes phrases dessus.`
+      : `Les grosses pastilles sont les notes de <b>${esc(c.name)}</b> : termine tes phrases dessus (anneau jaune = fondamentale).`;
     targets = [c.root];
   } else if (lvl === 'int' || !nx || nx === c) {
     const t3 = guideTones(c.root, c.q)[0];
     targets = t3 ? [t3.pc] : [c.root];
     tip = t3 ? `Vise la <b>tierce</b> de ${esc(c.name)} : <b>${nm(t3.pc)}</b> (anneau jaune). C'est elle qui fait entendre l'accord.` : `Vise la fondamentale <b>${nm(c.root)}</b>.`;
   } else {
-    // Avancé : notes guides (tierce, septième) et leur résolution la plus proche vers l'accord suivant
     const g = guideTones(c.root, c.q), n = guideTones(nx.root, nx.q);
     targets = g.map(x => x.pc);
     const moves = g.map(x => {
@@ -569,15 +626,57 @@ function renderImpro(c, nx) {
     }).filter(Boolean);
     tip = `Notes guides (anneaux jaunes) : ${moves.join(' · ')}.`;
   }
+  // Ce qui change par rapport à l'accord précédent, et à l'accord suivant
+  const prev = improPrev && improPrev.ck !== improCur.ck ? improPrev : null;
+  const fresh = prev ? pcs.filter(p => !prev.pcs.includes(p)) : [];
+  const gone = prev ? prev.pcs.filter(p => !pcs.includes(p)) : [];
+  const sameNext = !nx || chordKey(nx) === chordKey(c);
+  const nScale = sameNext ? null : improScale(nx);
+  const nPcs = nScale ? scPcs(nScale.tonic, nScale.sk) : null;
+  // Autres gammes valables : seulement les notes qu'elles ajoutent, en pointillé
+  const others = improView.others ? opts.filter(o => o.sk !== sk).map(o => ({ sk: o.sk, name: o.name, color: scaleColor(o.sk), pcs: scPcs(o.tonic ?? tonic, o.sk) })) : [];
+  const chipsHtml = opts.length > 1 ? `<div class="imp-oth" data-pk="${pickKey}">${opts.map(o => {
+    const op = scPcs(o.tonic ?? tonic, o.sk), add = op.filter(p => !pcs.includes(p)), miss = pcs.filter(p => !op.includes(p));
+    const diff = o.sk === sk || !improView.others ? '' : ` <small>${add.length ? '+ ' + add.map(nm).join(' ') : ''}${miss.length ? ' − ' + miss.map(nm).join(' ') : ''}${!add.length && !miss.length ? 'mêmes notes' : ''}</small>`;
+    return `<button class="oth ${o.sk === sk ? 'on' : ''}" data-sk="${o.sk}" style="--c:${scaleColor(o.sk)}"><i></i>${esc(o.name)}${diff}</button>`;
+  }).join('')}</div>` : '';
+  // Mode « changements » : on explique ce qui bouge d'un accord à l'autre
+  let modHtml = '';
+  if (improView.mod) {
+    const kp = keyPcsOf();
+    const outKey = pcs.filter(p => !kp.has(p));
+    const keyName = `${noteName(song.key, song.flat)} ${song.mode === 'minor' ? 'mineur' : 'majeur'}`;
+    const lines = [];
+    if (prev) {
+      lines.push(fresh.length || gone.length
+        ? `🔀 <b>La gamme change</b> : ${esc(prev.name)} → ${scDot(sk)}<b>${esc(scName)}</b>. Notes qui bougent : ${changeText(fresh, gone, fl, prev.fl)} <span class="muted">(point blanc = nouvelle note, rond barré = note à éviter maintenant)</span>.`
+        : `✅ <b>Mêmes notes</b> que sur ${esc(prev.chord)} : ne changez rien, seules les notes d'appui (grosses pastilles) se déplacent.`);
+    }
+    if (outKey.length) lines.push(`🧭 ${esc(c.name)} sort de la tonalité de <b>${esc(keyName)}</b> (${outKey.map(nm).join(', ')}) : emprunt ou modulation passagère, c'est pour ça que la gamme change.`);
+    else lines.push(`🏠 Toutes ces notes sont dans la tonalité de <b>${esc(keyName)}</b>.`);
+    if (nScale) {
+      const nf = nPcs.filter(p => !pcs.includes(p)), ng = pcs.filter(p => !nPcs.includes(p));
+      lines.push(`👀 Ensuite sur <b>${esc(nx.name)}</b> : ${nf.length || ng.length ? changeText(nf, ng, toneFlat(nx), fl) : 'aucune note ne change'}.`);
+    }
+    modHtml = `<div class="imp-mod">${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
+  }
   const tones = CHORDS[c.q].iv.map(i => `<span class="tone" style="background:${roleColor(intervalRole(i))}">${nm(c.root + i)} <small>${intervalLabel(i, c.q)}</small></span>`).join('');
-  $('#st-imp').innerHTML = `
-    <div class="imp-head"><div class="imp-name">${esc(c.name)}</div><div class="imp-next">ensuite <b>${esc(nx ? nx.name : '')}</b></div></div>
-    <div class="imp-sc">${noteName(tonic, song.flat)} ${SC[sk].name}</div>
-    ${opts.length > 1 ? `<div class="sc-chips imp-chips" data-pk="${pickKey}">${opts.map(o => `<button class="sc-chip ${o.sk === sk ? 'on' : ''}" data-sk="${o.sk}">${esc(o.name)}</button>`).join('')}</div>` : ''}
-    <div class="fbw">${fretboard(tonic, SC[sk].iv, { flat: song.flat, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q, lo: improLo, frets: 7, cls: 'fbz', highlight: targets })}</div>
+  const tg = (k, lab, t) => `<button class="tgl ${improView[k] ? 'on' : ''}" data-iv="${k}" title="${t}">${lab}</button>`;
+  const nextSc = nScale ? ` · ${scDot(nScale.sk)}${esc(noteName(nScale.tonic, nScale.pickKey === 'grid' ? song.flat : toneFlat(nx)))} ${esc(SC[nScale.sk].name)}` : '';
+  $('#st-imp').innerHTML = `<div class="imp-l">
+    <div class="imp-head"><div class="imp-name">${esc(c.name)}</div><div class="imp-next">ensuite <b>${esc(nx ? nx.name : '')}</b>${nextSc}</div></div>
+    <div class="imp-sc" style="--c:${scaleColor(sk)}"><span class="imp-badge">${scDot(sk)}${esc(scName)}</span> <span class="imp-col">${esc(SCALE_INFO[sk]?.color || '')}</span></div>
+    <div class="fbw">${improBoard(tonic, SC[sk].iv, { flat: fl, chordPcs: chordPcs(c.root, c.q), chordRoot: c.root, q: c.q, lo: improLo, frets: 7, highlight: targets,
+      scaleColor: scaleColor(sk), degColors: improView.deg, others, nextPcs: sameNext ? [] : chordPcs(nx.root, nx.q),
+      newPcs: improView.mod ? fresh : [], gonePcs: improView.mod ? gone : [] })}</div>
+    <div class="imp-leg"><span><i class="lg-c"></i>notes de l'accord</span><span><i class="lg-s" style="--c:${improView.deg ? '#94a3b8' : scaleColor(sk)}"></i>gamme</span>${improView.others ? '<span><i class="lg-o"></i>autres gammes</span>' : ''}<span><i class="lg-t"></i>à viser</span>${sameNext ? '' : '<span><i class="lg-a"></i>accord suivant (juste avant le changement)</span>'}</div>
     <div class="imp-pos"><button class="btn sec sm" data-lo="-2">◀ Manche</button><span class="small muted">Cases ${improLo + (improLo ? 1 : 0)} à ${improLo + 7}</span><button class="btn sec sm" data-lo="2">Manche ▶</button></div>
+    </div><div class="imp-r">
+    <div class="imp-tools">${tg('others', '👁 Autres gammes', 'Afficher en pointillé les notes des autres gammes possibles')}${tg('mod', '🔀 Changements', 'Expliquer ce qui change d’un accord à l’autre')}${tg('deg', '🎨 Degrés', 'Colorer la gamme par degré plutôt que par gamme')}</div>
+    ${chipsHtml}${modHtml}
     <div class="tones">${tones}</div>
-    <div class="imp-tip">${tip}</div>`;
+    <div class="imp-tip">${tip}</div></div>`;
+  $('#st-imp').classList.remove('ant');
 }
 function stageBeat(bar, beat, from, to) {
   if (!stageOpen) return;
@@ -591,6 +690,12 @@ function stageBeat(bar, beat, from, to) {
     else $('#st-pos').textContent = `Mesure ${bar + 1} / ${song.bars.length}`;
     stageCur = idx;
   }
+  // Juste avant un changement d'accord : on montre déjà les notes de l'accord suivant
+  if (improOn) {
+    const last = cs.length > 1 && ci === 0 ? 1 : 3;
+    const nx = nextChordAfter(bar, ci, from, to);
+    $('#st-imp').classList.toggle('ant', beat === last && chordKey(nx) !== chordKey(cs[ci]));
+  }
 }
 function bindStage() {
   $('#st-x').onclick = closeStage;
@@ -601,6 +706,8 @@ function bindStage() {
     if (audio.isPlaying()) { audio.stop(); startPlay(); }
   };
   $('#st-imp').onclick = e => {
+    const tv = e.target.closest('[data-iv]');
+    if (tv) { improView[tv.dataset.iv] = !improView[tv.dataset.iv]; save('glab2_impview', improView); const c = song.chords[stageCur >= 0 ? stageCur : 0]; renderImpro(c, improNext || c); return; }
     const ch = e.target.closest('[data-sk]');
     if (ch) { improPick[ch.parentElement.dataset.pk] = ch.dataset.sk; const c = song.chords[stageCur >= 0 ? stageCur : 0]; renderImpro(c, improNext || c); return; }
     const b = e.target.closest('[data-lo]'); if (!b) return;
@@ -1025,7 +1132,7 @@ function bindTools() {
   $('#tn-refs').onclick = e => { const b = e.target.closest('button'); if (b) audio.refTone(+b.dataset.m); };
   let on = false;
   $('#tn-start').onclick = async () => {
-    if (on) { stopTuner(); on = false; $('#tn-start').textContent = '🎙 Activer le micro'; return; }
+    if (on) { stopTuner(); on = false; tunerOn = false; $('#tn-start').textContent = '🎙 Activer le micro'; return; }
     try {
       await startTuner(p => {
         $('#tn-note').textContent = p.note + p.octave;
@@ -1033,7 +1140,7 @@ function bindTools() {
         pin.classList.toggle('ok', Math.abs(p.cents) <= 5);
         $('#tn-info').textContent = `${p.freq.toFixed(1)} Hz · ${p.cents > 0 ? '+' : ''}${p.cents} cents ${Math.abs(p.cents) <= 5 ? '✓ juste' : p.cents < 0 ? '(trop bas, serrez)' : '(trop haut, desserrez)'}`;
       });
-      on = true; $('#tn-start').textContent = '■ Arrêter le micro';
+      on = true; tunerOn = true; $('#tn-start').textContent = '■ Arrêter le micro';
     } catch { $('#tn-info').textContent = 'Micro indisponible : autorisez l\'accès au micro dans le navigateur.'; }
   };
   let mbpm = 80, taps = [];
@@ -1172,7 +1279,7 @@ function goTab(p) {
   $$('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));
-  if (p !== 'tools') { try { stopTuner(); } catch {} }
+  if (p !== 'tools') { try { stopTuner(); } catch {} tunerOn = false; }
   if (p === 'fav') renderJournal();
   window.scrollTo(0, 0);
 }
@@ -1181,6 +1288,7 @@ function goTab(p) {
 renderSettings();
 bindSettings();
 bindPlayer();
+bindAwake();
 bindStage();
 bindMine();
 bindTools();
