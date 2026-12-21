@@ -114,11 +114,18 @@
   <section class="panel" id="p-fav">
     <div id="journal"></div>
     <div class="card"><h2>⭐ Mes grilles favorites</h2><p class="muted small">Les grilles sauvegardées restent sur ce téléphone, même hors connexion.</p><div id="fav-list"></div></div>
+    <div class="card"><h2>💾 Sauvegarde</h2>
+      <p class="muted small">Vos favoris, votre parcours et vos réglages ne sont que sur ce téléphone. Enregistrez-les dans un fichier (Fichiers, iCloud, e-mail…) pour ne rien perdre ou pour changer d'appareil.</p>
+      <div class="btns"><button class="btn sm" id="bk-out">⬇️ Enregistrer un fichier</button><button class="btn sec sm" id="bk-in">⬆️ Restaurer</button></div>
+      <input type="file" id="bk-file" accept=".json,application/json" hidden>
+      <p class="small" id="bk-info" role="status"></p>
+      <button class="btn sm" id="bk-ok" hidden>Remplacer par cette sauvegarde</button></div>
     <div class="btns" style="justify-content:center"><button class="btn sec sm" id="j-reset">🗑 Effacer mon parcours</button></div>
   </section>
 </main>
 
 <div class="player" id="player">
+  <div class="mixer" id="pl-mixer" hidden></div>
   <div class="in">
     <button class="play" id="pl-play" aria-label="Lecture">▶</button>
     <div class="bpm"><button data-d="-5">−</button><span id="pl-bpm">90 BPM</span><button data-d="5">+</button></div>
@@ -126,6 +133,7 @@
     <button class="tg on" data-t="bass" title="Basse">𝄢</button>
     <button class="tg on" data-t="drums" title="Batterie">🥁</button>
     <button class="tg" data-t="metro" title="Métronome">⏱</button>
+    <button class="tg" id="pl-mix" title="Volumes" aria-label="Volumes" aria-expanded="false">🎚</button>
   </div>
 </div>
 
@@ -157,7 +165,8 @@
       <button class="tg on" data-st="drums" title="Batterie">🥁</button>
       <button class="btn sec sm" id="st-impro">🎶 Impro</button>
     </div>
-    <details class="st-opt"><summary>🔁 Boucle et tempo progressif</summary>
+    <details class="st-opt"><summary>🎚 Volumes</summary><div class="mixer"></div></details>
+    <details class="st-opt" id="st-loop"><summary>🔁 Boucle et tempo progressif</summary>
       <div class="row">
         <label class="small">De la mesure <select id="st-from"></select></label>
         <label class="small">à <select id="st-to"></select></label>

@@ -111,6 +111,12 @@ select, input[type=number] { width: 100%; background: #0d1426; border: 1px solid
 .bpm span { min-width: 62px; text-align: center; font-weight: 800; color: var(--pri); font-size: .9rem; }
 .tg { border: 1px solid var(--line); background: #0d1426; border-radius: 10px; padding: 8px 10px; min-width: 42px; font-size: 1rem; cursor: pointer; opacity: .45; }
 .tg.on { opacity: 1; border-color: #3b4a75; }
+.mixer { max-width: 460px; margin: 0 auto; padding: 4px 4px 10px; display: grid; gap: 4px; justify-items: center; }
+.mixer[hidden] { display: none; }
+.mixer label[for] { width: 100%; display: grid; grid-template-columns: 112px 1fr 48px; align-items: center; gap: 8px; font-size: .85rem; font-weight: 600; min-height: 40px; }
+.mixer input { width: 100%; height: 32px; accent-color: var(--pri2); }
+.mixer output { text-align: right; color: var(--mut); }
+@media (max-width: 480px) { .player .in { gap: 4px; flex-wrap: wrap; } .player .tg { padding: 8px 6px; min-width: 36px; } .player .bpm button { padding: 8px 7px; } .player .bpm span { min-width: 56px; font-size: .82rem; } }
 
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; background: rgba(11,16,32,.96); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom); backdrop-filter: blur(12px); }
@@ -212,6 +218,13 @@ code { background: #0d1426; padding: 1px 5px; border-radius: 5px; font-size: .85
 .st-main.flash .st-now { animation: pop .25s ease-out; }
 @keyframes pop { from { transform: scale(.94); opacity: .6; } to { transform: none; opacity: 1; } }
 .st-ctl { flex: none; }
+/* Volumes en mode jeu : deux colonnes compactes, l'accord reste visible au-dessus */
+.st-top { position: relative; z-index: 1; flex: none; }
+.st-main { overflow: hidden; }
+.st-ctl .mixer { grid-template-columns: 1fr 1fr; gap: 2px 14px; padding: 0; }
+.st-ctl .mixer label[for] { grid-template-columns: 1fr auto; gap: 0 6px; min-height: 0; font-size: .8rem; }
+.st-ctl .mixer label[for] input { grid-column: 1 / -1; grid-row: 2; }
+.st-ctl .mixer .btn { display: none; }
 .st-row { justify-content: center; }
 .st-row > * { flex: none; }
 .st-opt summary { cursor: pointer; color: var(--pri); font-weight: 600; font-size: .9rem; margin: 8px 0 4px; text-align: center; list-style: none; }

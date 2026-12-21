@@ -22,7 +22,10 @@ export const PATTERNS = {
   blues: [
     { id:'b1', name:'Shuffle simple', lvl:'deb', steps:8, swing:true, seq:'D - D - D - D -', tip:'Jouez « ternaire » : chaque temps est divisé en 3 (long-court).' },
     { id:'b2', name:'Boogie (5te / 6te)', lvl:'int', steps:8, swing:true, seq:'5 5 6 6 5 5 6 6', tip:'Le riff boogie : basse + quinte, puis basse + sixte (annulaire). En ternaire.' },
-    { id:'b3', name:'Shuffle avec accents', lvl:'adv', steps:8, swing:true, seq:'5 5 6 6 X 5 6 U', tip:'Riff boogie avec un chuck sur le temps 3 et une attaque haute à la fin.' }
+    { id:'b3', name:'Shuffle avec accents', lvl:'adv', steps:8, swing:true, seq:'5 5 6 6 X 5 6 U', tip:'Riff boogie avec un chuck sur le temps 3 et une attaque haute à la fin.' },
+    { id:'b4', name:'Blues lent à la basse', lvl:'deb', steps:8, swing:true, seq:'B - D - B - D U', tip:'Basse au pouce sur 1 et 3, accord sur 2 et 4 : la guitare fait la basse et la caisse claire.' },
+    { id:'b5', name:'Appel et réponse', lvl:'int', steps:8, swing:true, seq:'B - T - - 1 2 3', tip:'L\'accord pose la question, les trois notes aiguës répondent. Laissez le silence du temps 3.' },
+    { id:'b6', name:'Basse continue et pincés', lvl:'adv', steps:8, swing:true, seq:'B 1 BT 2 B 1 BT U', tip:'Pouce régulier sur chaque temps (blues du Delta), les doigts jouent entre les basses.' }
   ],
   funk: [
     { id:'f1', name:'Cocotte croches', lvl:'deb', steps:8, seq:'D X D X D X D X', tip:'Accord sur le temps, chuck à contretemps. Relâchez la main gauche pour étouffer.' },
@@ -52,7 +55,10 @@ export const PATTERNS = {
   flamenco: [
     { id:'fl1', name:'Rasgueado de base', lvl:'deb', steps:8, seq:'D - D - D U D -', tip:'Ouvrez les doigts l\'un après l\'autre vers le bas pour un « rasgueado ».' },
     { id:'fl2', name:'Rumba', lvl:'int', steps:8, seq:'D - X U - U X U', tip:'Le golpe (X) sur les temps 2 et 4 : frappez la table avec les doigts.' },
-    { id:'fl3', name:'Rumba arpégée', lvl:'adv', steps:16, seq:'B - 3 2 X - 1 2 A - 3 2 X - D U', tip:'Pouce et doigts alternent avec des golpes.' }
+    { id:'fl3', name:'Rumba arpégée', lvl:'adv', steps:16, seq:'B - 3 2 X - 1 2 A - 3 2 X - D U', tip:'Pouce et doigts alternent avec des golpes.' },
+    { id:'fl4', name:'Tangos au pouce', lvl:'deb', steps:8, seq:'X - D - D - D -', tip:'Temps 1 étouffé (golpe), puis trois accords : l\'accent se déplace, c\'est le balancement des tangos.' },
+    { id:'fl5', name:'Arpège et golpe', lvl:'int', steps:8, seq:'B 3 2 1 X 2 D U', tip:'Arpège p-i-m-a sur la première moitié, golpe sur le 3, réponse grattée.' },
+    { id:'fl6', name:'Rasgueado roulé', lvl:'adv', steps:16, seq:'D - - - D U D U D - X - D U D -', tip:'Le roulement en doubles croches part du petit doigt et finit par l\'index. Restez souple.' }
   ],
   ballade: [
     { id:'ba1', name:'Arpège simple', lvl:'deb', steps:8, seq:'B 3 2 1 A 3 2 1', tip:'Pouce sur la basse, puis i-m-a sur les trois cordes aiguës.' },
@@ -87,7 +93,10 @@ export const PATTERNS = {
   celtic: [
     { id:'ce1', name:'Gratté régulier', lvl:'deb', steps:8, seq:'D - D U D - D U', tip:'Régulier, comme une gigue en 4 temps.' },
     { id:'ce2', name:'Arpège bourdon', lvl:'int', steps:8, seq:'B 1 3 1 A 1 3 1', tip:'La corde aiguë revient sans cesse comme un bourdon.' },
-    { id:'ce3', name:'Reel', lvl:'adv', steps:16, seq:'D - U D - U D U D - U D - U D U', tip:'Rythme de reel irlandais : rapide, avec des accents décalés.' }
+    { id:'ce3', name:'Reel', lvl:'adv', steps:16, seq:'D - U D - U D U D - U D - U D U', tip:'Rythme de reel irlandais : rapide, avec des accents décalés.' },
+    { id:'ce4', name:'Basse et grattés', lvl:'deb', steps:8, seq:'B - D U B - D U', tip:'Une basse, un aller-retour : l\'accompagnement de base des sessions irlandaises.' },
+    { id:'ce5', name:'Bourdon syncopé', lvl:'int', steps:8, seq:'B D U D A U D U', tip:'La basse reste au fond comme un bourdon, les accents tombent entre les temps.' },
+    { id:'ce6', name:'Arpège de harpe', lvl:'adv', steps:16, seq:'B - A 3 2 1 2 3 A - 3 2 1 2 3 2', tip:'Notes liées et égales, comme une harpe. Laissez tout résonner.' }
   ],
   latin: [
     { id:'la1', name:'Basse et accord', lvl:'deb', steps:8, seq:'B - - T - - A -', tip:'Basse sur le 1, accord sur le « et » du 2, basse sur le 4.' },
@@ -107,7 +116,10 @@ export const PATTERNS = {
   afro: [
     { id:'af1', name:'Arpège highlife', lvl:'deb', steps:8, seq:'1 2 3 2 1 2 3 2', tip:'Notes piquées sur les trois cordes aiguës, en boucle.' },
     { id:'af2', name:'Picking croisé', lvl:'int', steps:16, seq:'B - 1 2 - 1 3 - A - 1 2 - 1 3 -', tip:'Pouce et doigts s\'entrecroisent : jouez souple et léger.' },
-    { id:'af3', name:'Soukous', lvl:'adv', steps:16, seq:'1 2 1 3 1 2 1 3 1 2 1 3 2 1 2 3', tip:'Doubles croches continues sur les aiguës, très légères.' }
+    { id:'af3', name:'Soukous', lvl:'adv', steps:16, seq:'1 2 1 3 1 2 1 3 1 2 1 3 2 1 2 3', tip:'Doubles croches continues sur les aiguës, très légères.' },
+    { id:'af4', name:'Bourdon et réponse', lvl:'deb', steps:8, seq:'B - 2 - B 1 2 -', tip:'La basse reste fixe comme un bourdon, deux cordes aiguës répondent.' },
+    { id:'af5', name:'Blues du désert', lvl:'int', steps:8, swing:true, seq:'B 2 B 1 B 2 1 2', tip:'Pouce insistant sur la basse et balancement ternaire, comme une marche.' },
+    { id:'af6', name:'Afrobeat croisé', lvl:'adv', steps:16, seq:'T - X T - X T - X - T X - T X -', tip:'Accords courts groupés par trois sur un temps à quatre : le décalage crée la transe.' }
   ],
   chanson: [
     { id:'ch1', name:'Basse et accord', lvl:'deb', steps:8, seq:'B - D - A - D -', tip:'L\'accompagnement de la chanson : basse puis accord, comme Brassens.' },

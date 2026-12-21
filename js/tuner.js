@@ -1,11 +1,12 @@
 // Accordeur chromatique par micro (autocorrélation).
-import { getCtx } from './audio.js';
+import { getCtx, audioSession } from './audio.js';
 import { SHARP } from './theory.js';
 
 let stream = null, raf = null, analyser = null;
 
 export async function startTuner(onPitch) {
   const ctx = getCtx();
+  audioSession('play-and-record');
   stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const src = ctx.createMediaStreamSource(stream);
   analyser = ctx.createAnalyser(); analyser.fftSize = 4096;
@@ -28,6 +29,7 @@ export async function startTuner(onPitch) {
 export function stopTuner() {
   if (raf) cancelAnimationFrame(raf);
   if (stream) stream.getTracks().forEach(t => t.stop());
+  if (stream) audioSession('playback');
   stream = null; raf = null;
 }
 function autoCorrelate(b, sr) {

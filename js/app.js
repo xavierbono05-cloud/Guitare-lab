@@ -1,6 +1,6 @@
 import { KEYS, CHORDS, SCALES, mod12, noteName, simplify, enrich, roman, chordPcs, intervalLabel, intervalRole, scaleForChord, TUNING, SHARP, FR } from './theory.js';
 import { profileFor, findVoicings, voiceProgression } from './voicings.js';
-import { generate, METHODS, methodsFor } from './harmony.js';
+import { generate, METHODS, methodsFor, hasPhrases } from './harmony.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
 import * as audio from './audio.js';
 import { chordDiagram, fretboard, improBoard, roleColor, DEG_LEGEND } from './svg.js';
@@ -8,6 +8,7 @@ import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
 import * as J from './journal.js';
+import { exportData, readBackup, restore } from './backup.js';
 import { scaleOptions, gridScaleOptions, ALL_SCALES, SCALE_INFO, scaleColor } from './scales.js';
 
 const $ = s => document.querySelector(s);
@@ -76,7 +77,8 @@ function renderSettings() {
   const opt = k => `<option value="${k}" ${S.style === k ? 'selected' : ''}>${STYLES[k].name}</option>`;
   $('#style').innerHTML = `<optgroup label="Conseillés pour ${GUITARS[S.guitar].name}">${rec.map(opt).join('')}</optgroup><optgroup label="Autres styles">${Object.keys(STYLES).filter(k => !rec.includes(k)).map(opt).join('')}</optgroup>`;
   $('#key').innerHTML = `<option value="auto">Auto (adaptée)</option>` + KEYS.map(k => `<option value="${k.pc}" ${String(S.key) === String(k.pc) ? 'selected' : ''}>${k.n} (${FR[k.n]})</option>`).join('');
-  $('#method').innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}" ${S.method === k ? 'selected' : ''}>${m.name}</option>`).join('');
+  if (S.method === 'phrases' && !hasPhrases(S.style)) S.method = 'auto';
+  $('#method').innerHTML = Object.entries(METHODS).filter(([k]) => k !== 'phrases' || hasPhrases(S.style)).map(([k, m]) => `<option value="${k}" ${S.method === k ? 'selected' : ''}>${m.name}</option>`).join('');
   $('#method-desc').textContent = METHODS[S.method].desc;
   $('#nbars').value = S.nbars;
   $('#mode').value = S.mode;
@@ -157,7 +159,8 @@ function toneFlat(c) {
 }
 function displayQ(q) { return q.replace('maj7', 'maj7').replace('m7b5', 'm7♭5').replace('7b9', '7♭9').replace('7#9', '7♯9').replace('#11', '♯11'); }
 
-function buildSong(prog, keyPc, patternId) {
+// voicings : doigtés déjà choisis (grille ou favori rouvert) ; sinon ils sont calculés
+function buildSong(prog, keyPc, patternId, voicings) {
   gridPick = null; detailPick = null;
   const flat = useFlat(keyPc, prog.mode);
   const chords = [];
@@ -168,7 +171,8 @@ function buildSong(prog, keyPc, patternId) {
     chords.push(Object.assign({}, c, { root, q, fl, origQ: c.q, bar: bi, half: bar.length > 1 ? k : -1,
       name: c.src && prog.method === 'custom' ? c.src : noteName(root, spellFlat(c.off, q, flat)) + displayQ(q), rn: roman(c.off, q) }));
   }));
-  const vs = voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
+  const kept = Array.isArray(voicings) && voicings.length === chords.length && voicings.every(v => v && Array.isArray(v.frets) && v.frets.length === 6);
+  const vs = kept ? voicings : voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
   chords.forEach((c, i) => c.v = vs[i]);
   const pats = patternsFor(S.style, S.level);
   let pattern = (patternId && Object.values(PATTERNS).flat().find(p => p.id === patternId)) || (S.pattern !== 'auto' && pats.find(p => p.id === S.pattern));
@@ -186,6 +190,28 @@ function buildSong(prog, keyPc, patternId) {
   return { prog, key: keyPc, flat, mode: prog.mode, scale: prog.scale, method: prog.method, style: S.style, guitar: S.guitar, level: S.level,
     chords, bars, pattern, swing: !!pattern.swing || ['blues','jazz'].includes(S.style), timbre: S.guitar,
     title: prog.title, why: prog.why, tip: prog.tip };
+}
+
+// Ce qu'il faut garder d'une grille pour la rouvrir à l'identique
+function snapshot() {
+  return { prog: song.prog, key: song.key, pat: song.pattern.id, bpm, v: song.chords.map(c => c.v),
+    S: Object.assign({}, S, { guitar: song.guitar, style: song.style, level: song.level }) };
+}
+// La grille en cours est gardée : on la retrouve en rouvrant l'app
+function keepSong() { if (song) save('glab2_song', snapshot()); }
+function restoreSong() {
+  const r = load('glab2_song', null);
+  if (!r || !r.prog || !r.S) return false;
+  const now = S;
+  try { // la grille garde sa guitare, son style et son niveau, même si les réglages ont changé depuis
+    S = Object.assign({}, S, { guitar: r.S.guitar, style: r.S.style, level: r.S.level });
+    song = buildSong(r.prog, r.key, r.pat, r.v);
+  } catch { song = null; }
+  S = now;
+  if (!song) return false;
+  bpm = r.bpm || autoBpm(); selected = 0;
+  renderSong(); updateBpmLabels();
+  return true;
 }
 
 function autoBpm() { return STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0); }
@@ -250,6 +276,7 @@ function keyLabel(s) {
 }
 function renderSong() {
   const s = song;
+  keepSong();
   const scaleK = scaleForProgression(s);
   const barsHtml = s.bars.map((b, bi) => `<div class="bar dg ${b.chords.length > 1 ? 'two' : ''}" data-bar="${bi}"><span class="n">${bi + 1}</span>${b.chords.map(c => {
     const idx = s.chords.indexOf(c);
@@ -477,7 +504,7 @@ function startPlay() {
     onBar: i => {
       $$('.bar').forEach(x => x.classList.toggle('now', +x.dataset.bar === i));
       // grille jouée jusqu'au bout (ou boucle complète) : notée dans le parcours
-      if (i === to && !cur.logged) { cur.logged = true; J.logGrid(cur, { prog: cur.prog, key: cur.key, pat: cur.pattern.id, S: Object.assign({}, S), bpm }); renderNextTip(); }
+      if (i === to && !cur.logged) { cur.logged = true; J.logGrid(cur, snapshot()); renderNextTip(); }
     },
     onBeat: (bar, beat) => stageBeat(bar, beat, from, to),
     onLoop: n => {
@@ -489,7 +516,7 @@ function startPlay() {
     }
   }));
 }
-function updateBpmLabels() { $('#pl-bpm').textContent = bpm + ' BPM'; $('#st-bpm').textContent = bpm + ' BPM'; }
+function updateBpmLabels() { keepSong(); $('#pl-bpm').textContent = bpm + ' BPM'; $('#st-bpm').textContent = bpm + ' BPM'; }
 
 // ------------------------------------------------------------ Mode jeu plein écran
 function openStage(impro = false) {
@@ -794,10 +821,10 @@ function sheetCanvas() {
   });
 }
 function fileBase() { return (song.title + ' ' + keyLabel(song)).replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '-'); }
-async function deliver(blob, name, type) {
+async function deliver(blob, name, type, title = song.title) {
   const file = new File([blob], name, { type });
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: song.title }); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -861,6 +888,26 @@ function bindPlayer() {
     playState[b.dataset.t] = !playState[b.dataset.t]; b.classList.toggle('on', playState[b.dataset.t]);
     if (audio.isPlaying()) { audio.stop(); startPlay(); }
   }; });
+}
+
+// Volumes : un réglage par instrument, de 0 à 150 % du mixage de base, commun au lecteur et au mode jeu
+const MIX = { guitar: ['🎸', 'Guitare', 0.8], bass: ['𝄢', 'Basse', 0.7], drums: ['🥁', 'Batterie', 0.6], click: ['⏱', 'Métronome', 0.5] };
+const mix = Object.assign({ guitar: 100, bass: 100, drums: 100, click: 100 }, load('glab2_mix', {}));
+function applyMix() { audio.setVolumes(Object.fromEntries(Object.entries(MIX).map(([k, [, , base]]) => [k, base * mix[k] / 100]))); }
+function bindMixer() {
+  const boxes = $$('.mixer');
+  boxes.forEach((box, n) => {
+    box.innerHTML = Object.entries(MIX).map(([k, [ic, name]]) => `<label for="mx-${n}-${k}"><span>${ic} ${name}</span><input type="range" id="mx-${n}-${k}" data-mx="${k}" min="0" max="150" step="5"><output></output></label>`).join('')
+      + '<button class="btn sec sm" data-mx-reset>Remettre à 100 %</button>';
+    box.oninput = e => { const k = e.target.dataset.mx; if (!k) return; mix[k] = +e.target.value; sync(); };
+    box.querySelector('[data-mx-reset]').onclick = () => { for (const k in mix) mix[k] = 100; sync(); };
+  });
+  const sync = () => {
+    $$('[data-mx]').forEach(i => { i.value = mix[i.dataset.mx]; i.nextElementSibling.textContent = mix[i.dataset.mx] + ' %'; });
+    save('glab2_mix', mix); applyMix();
+  };
+  sync();
+  $('#pl-mix').onclick = () => { const on = $('#pl-mixer').hidden; $('#pl-mixer').hidden = !on; $('#pl-mix').classList.toggle('on', on); $('#pl-mix').setAttribute('aria-expanded', on); };
 }
 
 // ------------------------------------------------------------ Exercices
@@ -1126,13 +1173,13 @@ function earProg() {
 }
 
 // ------------------------------------------------------------ Outils
+function closeTuner() { stopTuner(); tunerOn = false; $('#tn-start').textContent = '🎙 Activer le micro'; }
 function bindTools() {
   const refs = [['Mi grave', 40], ['La', 45], ['Ré', 50], ['Sol', 55], ['Si', 59], ['Mi aigu', 64]];
   $('#tn-refs').innerHTML = refs.map(([n, m]) => `<button class="btn sec sm" data-m="${m}">${n}</button>`).join('');
   $('#tn-refs').onclick = e => { const b = e.target.closest('button'); if (b) audio.refTone(+b.dataset.m); };
-  let on = false;
   $('#tn-start').onclick = async () => {
-    if (on) { stopTuner(); on = false; tunerOn = false; $('#tn-start').textContent = '🎙 Activer le micro'; return; }
+    if (tunerOn) { closeTuner(); return; }
     try {
       await startTuner(p => {
         $('#tn-note').textContent = p.note + p.octave;
@@ -1140,8 +1187,8 @@ function bindTools() {
         pin.classList.toggle('ok', Math.abs(p.cents) <= 5);
         $('#tn-info').textContent = `${p.freq.toFixed(1)} Hz · ${p.cents > 0 ? '+' : ''}${p.cents} cents ${Math.abs(p.cents) <= 5 ? '✓ juste' : p.cents < 0 ? '(trop bas, serrez)' : '(trop haut, desserrez)'}`;
       });
-      on = true; tunerOn = true; $('#tn-start').textContent = '■ Arrêter le micro';
-    } catch { $('#tn-info').textContent = 'Micro indisponible : autorisez l\'accès au micro dans le navigateur.'; }
+      tunerOn = true; $('#tn-start').textContent = '■ Arrêter le micro';
+    } catch { closeTuner(); $('#tn-info').textContent = 'Micro indisponible : autorisez l\'accès au micro dans le navigateur.'; }
   };
   let mbpm = 80, taps = [];
   const upd = () => $('#mt-bpm').textContent = mbpm + ' BPM';
@@ -1159,7 +1206,7 @@ function bindTools() {
 // ------------------------------------------------------------ Favoris
 function saveFav() {
   const favs = load('glab2_favs', []);
-  favs.unshift({ t: song.title, d: Date.now(), S: Object.assign({}, S), key: song.key, prog: song.prog, pat: song.pattern.id, names: song.chords.map(c => c.name) });
+  favs.unshift(Object.assign({ t: song.title, d: Date.now(), names: song.chords.map(c => c.name) }, snapshot()));
   save('glab2_favs', favs.slice(0, 100));
   toast('Grille sauvegardée ⭐');
   renderFavs();
@@ -1176,10 +1223,37 @@ function renderFavs() {
     if (o) {
       const f = favs[+o.dataset.o];
       S = Object.assign({}, DEF, f.S); renderSettings();
-      song = buildSong(f.prog, f.key, f.pat); bpm = STYLES[S.style].bpm; selected = 0;
+      audio.stop(); setPlayBtn(false);
+      song = buildSong(f.prog, f.key, f.pat, f.v); bpm = f.bpm || STYLES[S.style].bpm; selected = 0;
       renderSong(); goTab('prog');
     }
   };
+}
+
+// ------------------------------------------------------------ Sauvegarde (fichier)
+function bindBackup() {
+  const info = $('#bk-info');
+  let pending = null;
+  $('#bk-out').onclick = () => deliver(new Blob([exportData()], { type: 'application/json' }), `guitare-lab-${J.today()}.json`, 'application/json', 'Sauvegarde Guitare Lab');
+  $('#bk-in').onclick = () => $('#bk-file').click();
+  $('#bk-file').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    pending = null; $('#bk-ok').hidden = true;
+    try {
+      pending = readBackup(await f.text());
+      const d = pending.date, when = isNaN(d) ? '' : ' du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+      info.textContent = `Sauvegarde${when} : ${pending.favs} grille${pending.favs > 1 ? 's' : ''} favorite${pending.favs > 1 ? 's' : ''}, ${pending.days} jour${pending.days > 1 ? 's' : ''} de pratique. La restaurer remplace tout ce qui est sur ce téléphone.`;
+      $('#bk-ok').hidden = false;
+    } catch (err) { info.textContent = err.message; }
+  };
+  $('#bk-ok').onclick = () => {
+    if (!pending) return;
+    audio.stop();
+    try { restore(pending); location.reload(); } catch { info.textContent = 'Restauration impossible : la mémoire du navigateur est pleine ou bloquée. Rien n\'a été changé.'; }
+  };
+  // demande au navigateur de ne pas effacer les données de l'app quand il fait de la place
+  try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 }
 
 // ------------------------------------------------------------ Parcours (suivi de progression)
@@ -1207,7 +1281,7 @@ function doAct(a) {
   }
   else if (a.type === 'ear') { goTab('ear'); earQuestion(a.mode); }
   else if (a.type === 'impro') { goTab('prog'); openStage(true); }
-  else if (a.type === 'stage') { goTab('prog'); openStage(); $('.st-opt').open = true; }
+  else if (a.type === 'stage') { goTab('prog'); openStage(); $('#st-loop').open = true; }
   else goTab(a.tab || 'prog');
 }
 function fmtMin(sec) { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
@@ -1257,7 +1331,7 @@ function renderJournal() {
       const g = J.data().grids[+rg.dataset.rg];
       S = Object.assign({}, DEF, g.S); renderSettings();
       audio.stop(); setPlayBtn(false);
-      song = buildSong(g.prog, g.key, g.pat); bpm = g.bpm || STYLES[S.style].bpm; selected = 0;
+      song = buildSong(g.prog, g.key, g.pat, g.v); bpm = g.bpm || STYLES[S.style].bpm; selected = 0;
       renderSong(); goTab('prog');
     }
   };
@@ -1279,7 +1353,7 @@ function goTab(p) {
   $$('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#player').classList.toggle('on', !!song && (p === 'prog'));
-  if (p !== 'tools') { try { stopTuner(); } catch {} tunerOn = false; }
+  if (p !== 'tools') closeTuner();
   if (p === 'fav') renderJournal();
   window.scrollTo(0, 0);
 }
@@ -1288,6 +1362,8 @@ function goTab(p) {
 renderSettings();
 bindSettings();
 bindPlayer();
+bindMixer();
+bindBackup();
 bindAwake();
 bindStage();
 bindMine();
@@ -1301,5 +1377,5 @@ $('#sheet-x').onclick = closeSheet;
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 $('.nav').onclick = e => { const b = e.target.closest('button'); if (b) goTab(b.dataset.p); };
-newSong(false);
+if (!restoreSong()) newSong(false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

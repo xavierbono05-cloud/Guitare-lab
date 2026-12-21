@@ -1,12 +1,20 @@
 // Moteur audio : guitare (synthèse Karplus-Strong), basse, batterie, métronome.
 // Tout est synthétisé dans le navigateur, aucun fichier son à télécharger.
 import { TUNING, midiFreq, mod12, CHORDS } from './theory.js';
+import { bassLine, drumBar } from './groove.js';
 
 let ctx = null, master, comp, reverb, revSend, buses = {}, body = [];
 const ksCache = new Map();
 
+// iPhone : sans ce réglage (iOS 17 et plus), le son de l'app est coupé quand le téléphone est en mode silencieux.
+// « playback » = comme une app de musique ; « play-and-record » = pendant l'accordeur, qui a besoin du micro.
+export function audioSession(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+}
+
 export function ensureCtx() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+  if (ctx) { if (ctx.state !== 'running') ctx.resume(); return ctx; } // « suspended » ou, sur iPhone après un appel, « interrupted »
+  audioSession('playback');
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.2;
@@ -199,35 +207,9 @@ function bassNote(t, midi, dur, vel = 0.8) {
   o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(buses.bass);
   o1.start(t); o2.start(t); o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
 }
-// Lignes de basse par style, sur une grille de 16 doubles croches : [pas, intervalle, durée en pas]
-// Intervalles : 0 = fondamentale, 7 = quinte, 12 = octave, 'A' = note d'approche vers l'accord suivant, 'W' = walking
-const BASS = {
-  pop:        [[0,0,6],[6,0,2],[8,0,4],[12,7,4]],
-  rock:       [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
-  blues:      [[0,0,3],[4,4,3],[8,7,3],[12,9,3]],
-  funk:       [[0,0,1],[3,12,1],[6,0,1],[7,10,1],[10,0,2],[14,'A',2]],
-  jazz:       'W',
-  bossa:      [[0,0,6],[6,7,2],[8,7,6],[14,0,2]],
-  neosoul:    [[0,0,5],[6,0,2],[10,7,3],[14,'A',2]],
-  reggae:     [[2,0,3],[6,7,2],[8,0,4],[12,12,2],[14,7,2]],
-  flamenco:   [[0,0,4],[6,7,2],[8,0,4],[12,7,4]],
-  ballade:    [[0,0,8],[8,7,6],[14,'A',2]],
-  fingerstyle:[[0,0,8],[8,7,8]],
-  country:    [[0,0,4],[8,7,4]],
-  gospel:     [[0,0,6],[6,0,2],[8,7,4],[12,12,2],[14,'A',2]],
-  metal:      [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
-  punk:       [[0,0,2],[2,0,2],[4,0,2],[6,0,2],[8,0,2],[10,0,2],[12,0,2],[14,0,2]],
-  manouche:   'W',
-  celtic:     [[0,0,6],[6,7,2],[8,0,6],[14,7,2]],
-  latin:      [[3,0,3],[6,7,2],[11,0,3],[14,7,2]],
-  lofi:       [[0,0,5],[7,0,3],[10,7,4],[14,'A',2]],
-  cinema:     [[0,0,16]],
-  afro:       [[0,0,3],[3,7,1],[6,0,2],[8,12,3],[12,7,2],[14,0,2]],
-  chanson:    [[0,0,6],[8,7,6]]
-};
 function bassMidi(pc) { let m = 28 + mod12(pc - 4); return m; } // de Mi1 (28) à Ré#2
-function playBassBar(t0, sd, chords, nextRoot, style) {
-  const pat = BASS[style] || BASS.pop;
+function playBassBar(t0, sd, chords, nextRoot, style, pos, swingOffset) {
+  const pat = bassLine(style, pos);
   const at = step => chords.length > 1 && step >= 8 ? chords[1] : chords[0];
   if (pat === 'W') {
     // walking bass : 4 noires, fondamentale, notes de l'accord, approche chromatique
@@ -247,12 +229,13 @@ function playBassBar(t0, sd, chords, nextRoot, style) {
   for (const [step, iv, len] of pat) {
     const c = at(step);
     let m = bassMidi(c.root);
-    if (iv === 'A') {
+    if (iv === 'B') m = bassMidi(nextRoot) - 2; // double approche : un ton, puis un demi-ton sous le prochain accord
+    else if (iv === 'A') {
       const tgt = bassMidi(step >= 8 || chords.length === 1 ? nextRoot : chords[1].root);
       m = tgt - 1;
     } else m += iv;
     if (iv === 4 && CHORDS[c.q].iv.includes(3)) m -= 1; // tierce mineure si l'accord est mineur
-    bassNote(t0 + step * sd, m, len * sd * 0.95, step === 0 ? 0.95 : 0.8);
+    bassNote(t0 + step * sd + swingOffset(step), m, len * sd * 0.95, step === 0 ? 0.95 : 0.8);
   }
 }
 
@@ -300,6 +283,19 @@ const DRUM = {
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12 * v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     n.connect(bp); bp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + 0.07);
   },
+  tom(t, v, f = 130) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6 * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g); g.connect(buses.drums); o.start(t); o.stop(t + 0.32);
+  },
+  tomHi(t, v) { DRUM.tom(t, v, 165); },
+  tomLo(t, v) { DRUM.tom(t, v, 92); },
+  crash(t, v) {
+    const n = noiseSrc(1.4), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 * v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.3);
+    n.connect(hp); hp.connect(g); g.connect(buses.drums); n.start(t); n.stop(t + 1.4);
+  },
   clap(t, v) {
     for (let i = 0; i < 3; i++) {
       const tt = t + i * 0.012, n = noiseSrc(0.08), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1200;
@@ -308,38 +304,12 @@ const DRUM = {
     }
   }
 };
-// Grooves (16 pas). Chiffres = vélocité 1..9, '.' = rien, 'o' = charley ouvert
-const GROOVES = {
-  pop:        { kick:'9.....6.9.......', snare:'....9.......9...', hat:'6.4.6.4.6.4.6.4.' },
-  rock:       { kick:'9.....9.9.....6.', snare:'....9.......9...', hat:'7.7.7.7.7.7.7.7.' },
-  blues:      { kick:'8.......7.......', snare:'....8.......8...', ride:'7...5.7.7...5.7.' },
-  funk:       { kick:'9..6..9...6.....', snare:'....9..3.3..9..4', hat:'5454545454545o54' },
-  jazz:       { kick:'3...............', hat:'....6.......6...', ride:'7...6.6.7...6.6.' },
-  bossa:      { kick:'7..6.7..7..6.7..', rim:'6..6..6...6..6..', shaker:'5353535353535353' },
-  neosoul:    { kick:'9.....5..7......', snare:'....8.......8..3', hat:'5.4.5.45.4.5.4.4' },
-  reggae:     { kick:'........9.......', snare:'........9.......', hat:'..5...5...5...5.', rim:'....5.......5...' },
-  flamenco:   { clap:'....7.......7...', kick:'7.......6.......', shaker:'4.4.4.4.4.4.4.4.' },
-  ballade:    { kick:'7.......6.......', snare:'........6.......', hat:'4...4...4...4...' },
-  fingerstyle:{ kick:'5.......4.......', shaker:'3.3.3.3.3.3.3.3.' },
-  country:    { kick:'8.......8.......', snare:'....7.......7...', hat:'5.3.5.3.5.3.5.3.' },
-  gospel:     { kick:'8.......7.....5.', clap:'....8.......8...', hat:'5.4.5.4.5.4.5.4.' },
-  metal:      { kick:'9.9.9.9.9.9.9.9.', snare:'....9.......9...', hat:'7...7...7...7...' },
-  punk:       { kick:'9...9.9.9...9.9.', snare:'....9.......9...', hat:'7.7.7.7.7.7.7.7.' },
-  manouche:   { snare:'....4.......4...', ride:'6...5.5.6...5.5.' },
-  celtic:     { kick:'7.......7.......', rim:'....6.......6...', shaker:'4.3.4.3.4.3.4.3.' },
-  latin:      { rim:'7..7...7..7.7...', kick:'6.....6.6.....6.', shaker:'5353535353535353' },
-  lofi:       { kick:'8......6..7.....', snare:'....7.......7...', hat:'4.3.4.34.3.4.3.4' },
-  cinema:     { kick:'7...............', snare:'............5...', shaker:'3...3...3...3...' },
-  afro:       { kick:'8..6..8...6..6..', rim:'..5...5...5...5.', shaker:'5454545454545454', snare:'....6.......6...' },
-  chanson:    { kick:'6.......5.......', rim:'....5.......5...' }
-};
-function playDrumStep(t, step, style) {
-  const g = GROOVES[style] || GROOVES.pop;
-  for (const inst in g) {
-    const ch = g[inst][step];
-    if (!ch || ch === '.') continue;
-    if (ch === 'o') DRUM.hat(t, 0.6, true);
-    else DRUM[inst](t, (+ch) / 9);
+// Joue une mesure de batterie préparée par groove.js : [{ inst, step, vel }]
+function playDrumBar(t0, sd, hits, swingOffset) {
+  for (const h of hits) {
+    const t = Math.max(ctx.currentTime, t0 + h.step * sd + swingOffset(h.step) + (h.step ? (Math.random() - 0.5) * 0.006 : 0));
+    if (h.inst === 'openhat') DRUM.hat(t, h.vel, true);
+    else DRUM[h.inst](t, h.vel);
   }
 }
 function click(t, accent) {
@@ -381,9 +351,11 @@ export function play(song, opts) {
     } else {
       const B = song.bars[bar];
       const nextRoot = song.bars[bar + 1 <= to ? bar + 1 : from].chords[0].root;
-      if (drums) for (let s = 0; s < 16; s++) playDrumStep(t0 + s * sd + swingOffset(s), s, song.style);
+      // place de la mesure dans la phrase : elle décide des variations et des relances
+      const pos = { bar: bar - from, total: to - from + 1, loops, loop };
+      if (drums) playDrumBar(t0, sd, drumBar(song.style, pos, swing), swingOffset);
       if (metro) for (let b = 0; b < 4; b++) click(t0 + b * 4 * sd, b === 0);
-      if (bass) playBassBar(t0, sd, B.chords, nextRoot, song.style);
+      if (bass) playBassBar(t0, sd, B.chords, nextRoot, song.style, pos, swingOffset);
       if (guitar) {
         const mult = 16 / B.gSteps;
         for (const ev of B.guitarEv) {
