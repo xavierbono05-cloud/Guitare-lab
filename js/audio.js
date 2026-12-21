@@ -1,18 +1,35 @@
-// Moteur audio : guitare (synthèse Karplus-Strong), basse, batterie, métronome.
-// Tout est synthétisé dans le navigateur, aucun fichier son à télécharger.
+// Moteur audio : guitare et basse (vrais instruments enregistrés, dossier samples/), batterie et métronome synthétisés.
+// Tant que les enregistrements ne sont pas chargés (ou s'ils manquent), une guitare et une basse de synthèse prennent le relais.
 import { TUNING, midiFreq, mod12, CHORDS } from './theory.js';
 import { bassLine, drumBar } from './groove.js';
 
-let ctx = null, master, comp, reverb, revSend, buses = {}, body = [];
+let ctx = null, master, comp, reverb, revSend, buses = {};
 const ksCache = new Map();
 
 // iPhone : sans ce réglage (iOS 17 et plus), le son de l'app est coupé quand le téléphone est en mode silencieux.
 // « playback » = comme une app de musique ; « play-and-record » = pendant l'accordeur, qui a besoin du micro.
 export function audioSession(type) {
+  if (type !== 'playback') silence?.pause();
   try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+}
+// Deuxième méthode, pour les iPhone où le réglage ci-dessus ne suffit pas : un lecteur <audio> qui joue du silence en boucle.
+// iOS classe alors la page parmi les lecteurs de musique, que le bouton silencieux ne coupe pas.
+let silence = null;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function keepAudible() {
+  if (!isIOS || navigator.audioSession?.type === 'play-and-record') return; // accordeur : le micro a la priorité
+  if (!silence) {
+    silence = document.createElement('audio');
+    silence.src = 'samples/silence.mp3';
+    silence.loop = true; silence.preload = 'auto'; silence.setAttribute('playsinline', '');
+    // app en arrière-plan sans lecture en cours : on rend la main aux autres apps
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !playing) silence.pause(); });
+  }
+  if (silence.paused) silence.play().catch(() => {}); // refusé hors d'un appui : on réessaie au prochain son
 }
 
 export function ensureCtx() {
+  keepAudible();
   if (ctx) { if (ctx.state !== 'running') ctx.resume(); return ctx; } // « suspended » ou, sur iPhone après un appel, « interrupted »
   audioSession('playback');
   ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -39,16 +56,13 @@ function newBuses() {
     buses[b] = ctx.createGain();
     buses[b].gain.value = currentVol[b] ?? 0.7;
   }
-  // caisse de résonance de la guitare : bosses à ~100 Hz et ~210 Hz, aigus adoucis
-  const f1 = ctx.createBiquadFilter(); f1.type = 'peaking'; f1.frequency.value = 105; f1.Q.value = 1.1;
-  const f2 = ctx.createBiquadFilter(); f2.type = 'peaking'; f2.frequency.value = 215; f2.Q.value = 1.3;
-  const f3 = ctx.createBiquadFilter(); f3.type = 'peaking'; f3.frequency.value = 2600; f3.Q.value = 0.8;
-  const f4 = ctx.createBiquadFilter(); f4.type = 'highshelf'; f4.frequency.value = 5000;
-  body = [f1, f2, f3, f4];
-  setBody(lastTimbre);
-  const gIn = ctx.createGain();
-  buses.guitarIn = gIn;
-  gIn.connect(f1); f1.connect(f2); f2.connect(f3); f3.connect(f4); f4.connect(buses.guitar);
+  strings.length = 0;
+  connectAmp();
+  // basse : un léger grain ajoute des harmoniques, sinon les graves disparaissent sur un haut-parleur de téléphone
+  buses.bassIn = ctx.createGain();
+  const grit = ctx.createWaveShaper(); grit.curve = driveCurve(1.4);
+  const mid = filter('peaking', 900, 6, 0.6), low = filter('lowshelf', 90, 3);
+  chain(buses.bassIn, low, grit, mid, filter('lowpass', 3800), buses.bass);
   for (const b of ['guitar', 'bass', 'drums', 'click']) {
     buses[b].connect(master);
     if (b !== 'click') buses[b].connect(revSend);
@@ -60,14 +74,33 @@ function newBuses() {
     setTimeout(() => { try { node.disconnect(); } catch {} }, 300);
   }
 }
-let lastTimbre = 'acoustic';
-function setBody(timbre) {
+
+const filter = (type, freq, gain = 0, Q = 0.7) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.gain.value = gain; f.Q.value = Q; return f; };
+const chain = (...nodes) => nodes.reduce((x, y) => (x.connect(y), y));
+function driveCurve(k) { return Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(k * (i / 512 - 1)) / k); }
+
+// Ce qui suit les cordes : table d'harmonie pour les acoustiques, ampli et haut-parleur pour les électriques.
+// Toutes les notes passent par le même ampli : un accord sature ensemble, comme en vrai.
+const AMP = {
+  acoustic: () => [filter('highpass', 70), filter('peaking', 190, -4, 1), filter('highshelf', 2200, 6)],
+  nylon:    () => [filter('highpass', 65), filter('peaking', 220, -1.5, 1), filter('highshelf', 2500, 2.5)],
+  strat:    () => [filter('highpass', 85), filter('peaking', 300, -4), filter('highshelf', 1800, 7), shaper(1.6), filter('lowpass', 7500)],
+  lespaul:  () => [filter('highpass', 80), filter('peaking', 700, 3), shaper(5), filter('peaking', 2400, 5), filter('lowpass', 4800)]
+};
+const OUT = { acoustic: 0.62, nylon: 0.6, strat: 0.72, lespaul: 0.85 }; // même volume perçu pour les quatre guitares
+function shaper(k) { const w = ctx.createWaveShaper(); w.curve = driveCurve(k); w.oversample = '2x'; return w; }
+let lastTimbre = 'acoustic', ampOut = null;
+function connectAmp() {
+  ampOut = ctx.createGain(); ampOut.gain.value = OUT[lastTimbre];
+  buses.guitarIn = ctx.createGain();
+  chain(buses.guitarIn, ...AMP[lastTimbre](), ampOut, buses.guitar);
+}
+function setTimbre(timbre) {
+  if (timbre === lastTimbre) return;
   lastTimbre = timbre;
-  if (!body.length) return;
-  const B = {
-    acoustic: [4, 3, -2, -5], nylon: [5, 3.5, -3, -9], strat: [0, 1, 1.5, -3], lespaul: [1, 2, 0, -7]
-  }[timbre] || [3, 2, -2, -5];
-  body.forEach((f, i) => f.gain.value = B[i]);
+  const old = [buses.guitarIn, ampOut];
+  connectAmp();
+  setTimeout(() => old.forEach(n => n.disconnect()), 3000); // laisse mourir les notes déjà lancées
 }
 
 let currentVol = { guitar: 0.8, bass: 0.7, drums: 0.6, click: 0.5 };
@@ -77,7 +110,51 @@ export function setVolumes(v) {
   for (const k of ['guitar', 'bass', 'drums', 'click']) buses[k].gain.value = currentVol[k] ?? 0.7;
 }
 
-// ---------------- Guitare : guide d'onde (Karplus-Strong amélioré)
+// ---------------- Instruments enregistrés : quelques notes par instrument, transposées vers la plus proche
+const seq = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
+const SAMPLES = {
+  folk: [...seq(38, 72, 2), 73, 74],
+  nylon: [38, 40, 42, 44, 45, 47, 49, 50, 52, 54, 55, 57, 59, 61, 63, 64, 66, 68, 69, 71, 73, 75, 76, 78, 79, 80, 81],
+  elec: [40, ...seq(42, 84, 3)],
+  basse: seq(25, 49, 3)
+};
+const SOURCE = { acoustic: 'folk', nylon: 'nylon', strat: 'elec', lespaul: 'elec' };
+const recorded = {}, loading = {};
+// Le décodage n'a pas besoin d'un appui de l'utilisateur : tout est prêt avant le premier son.
+function load(name) {
+  return loading[name] ??= (async () => {
+    const dec = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+    const bank = new Map();
+    await Promise.all(SAMPLES[name].map(async midi => {
+      try {
+        const r = await fetch(`samples/${name}-${midi}.mp3`);
+        if (!r.ok) return;
+        const data = await r.arrayBuffer();
+        bank.set(midi, await new Promise((ok, no) => dec.decodeAudioData(data, ok, no)));
+      } catch {}
+    }));
+    // trop de notes manquantes : on garde la synthèse, et on réessaiera
+    if (bank.size > SAMPLES[name].length / 2) recorded[name] = bank; else delete loading[name];
+  })();
+}
+export function preload(timbre) { return Promise.all([load(SOURCE[timbre]), load('basse')]); }
+// Laisse au plus 1,5 s aux enregistrements pour arriver, puis joue
+function whenReady(timbre, fn) {
+  if (recorded[SOURCE[timbre]] && recorded.basse) return fn();
+  Promise.race([preload(timbre), new Promise(r => setTimeout(r, 1500))]).then(fn);
+}
+function sampleSrc(name, midi) {
+  const bank = recorded[name];
+  if (!bank) return null;
+  let best = null;
+  for (const m of bank.keys()) if (best === null || Math.abs(m - midi) < Math.abs(best - midi)) best = m;
+  const src = ctx.createBufferSource();
+  src.buffer = bank.get(best);
+  src.playbackRate.value = Math.pow(2, (midi - best + (Math.random() - 0.5) * 0.06) / 12); // jamais deux notes exactement pareilles
+  return src;
+}
+
+// ---------------- Guitare de secours : guide d'onde (Karplus-Strong amélioré)
 // - délai fractionnaire : accordage exact sur tout le manche
 // - excitation douce + position d'attaque (enlève les harmoniques « pincées » du clavecin)
 // - amortissement dépendant de la hauteur (les graves tiennent plus longtemps)
@@ -85,7 +162,7 @@ const TIMBRE = {
   acoustic: { exc: 0.45, damp: 0.78, t60: 7, pick: 0.16, attack: 0.0015, dur: 3.2, lp: 7000, gain: 1.0 },
   nylon:    { exc: 0.22, damp: 0.6, t60: 5.5, pick: 0.22, attack: 0.004,  dur: 2.8, lp: 4200, gain: 1.25 },
   strat:    { exc: 0.5,  damp: 0.7,  t60: 8, pick: 0.12, attack: 0.0015, dur: 3.4, lp: 5600, gain: 0.95 },
-  lespaul:  { exc: 0.38, damp: 0.55, t60: 9, pick: 0.2,  attack: 0.002,  dur: 3.6, lp: 3800, gain: 0.85, drive: true }
+  lespaul:  { exc: 0.38, damp: 0.55, t60: 9, pick: 0.2,  attack: 0.002,  dur: 3.6, lp: 3800, gain: 0.85 }
 };
 function ksBuffer(midi, timbre) {
   const key = midi + timbre;
@@ -131,67 +208,87 @@ function ksBuffer(midi, timbre) {
   ksCache.set(key, buf);
   return buf;
 }
-let driveCurve = null;
-function getDrive() {
-  if (driveCurve) return driveCurve;
-  const n = 1024; driveCurve = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const x = i / n * 2 - 1; driveCurve[i] = Math.tanh(2.2 * x); }
-  return driveCurve;
+// Ouverture du son selon la force d'attaque : jouer doucement donne un son plus rond
+const TONE = { acoustic: 12000, nylon: 7500, strat: 10000, lespaul: 6000 };
+const strings = []; // note en cours sur chaque corde : une corde ne peut en jouer qu'une à la fois
+function damp(s, t) {
+  const v = strings[s];
+  if (!v || v.t >= t) return;
+  v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.012);
+  try { v.src.stop(Math.min(v.stop, t + 0.12)); } catch {}
+  strings[s] = null;
 }
 
-export function playNote(t, midi, { timbre = 'acoustic', vel = 0.7, dur = 1.5, muted = false } = {}) {
+export function playNote(t, midi, { timbre = 'acoustic', vel = 0.7, dur = 1.5, muted = false, string = null } = {}) {
   ensureCtx();
-  const T = TIMBRE[timbre];
-  if (timbre !== lastTimbre) setBody(timbre);
-  const src = ctx.createBufferSource();
-  src.buffer = ksBuffer(midi, timbre);
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = muted ? 1200 : T.lp;
-  const g = ctx.createGain();
-  const peak = vel * 0.32 * T.gain;
+  setTimbre(timbre);
+  const rec = sampleSrc(SOURCE[timbre], midi);
+  let src = rec, peak = vel;
+  if (!rec) { src = ctx.createBufferSource(); src.buffer = ksBuffer(midi, timbre); peak = vel * 0.32 * TIMBRE[timbre].gain; load(SOURCE[timbre]); }
+  const lp = filter('lowpass', muted ? 900 : (rec ? TONE[timbre] : TIMBRE[timbre].lp) * (0.35 + vel * 0.9));
+  const g = ctx.createGain(), end = t + (muted ? 0.045 : dur), stop = end + 0.35;
   g.gain.setValueAtTime(peak, t);
-  const end = t + (muted ? 0.06 : dur);
-  g.gain.setValueAtTime(peak, Math.max(t, end - 0.08));
-  g.gain.exponentialRampToValueAtTime(0.0005, end);
-  src.connect(lp);
-  if (T.drive && !muted) { const ws = ctx.createWaveShaper(); ws.curve = getDrive(); lp.connect(ws); ws.connect(g); }
-  else lp.connect(g);
-  g.connect(buses.guitarIn);
-  src.start(t); src.stop(end + 0.05);
+  g.gain.setTargetAtTime(0, end, muted ? 0.015 : 0.05); // le doigt relâche la corde
+  chain(src, lp, g, buses.guitarIn);
+  if (string !== null) { damp(string, t); strings[string] = { src, g, t, stop }; }
+  src.start(t); src.stop(stop);
 }
-function chuck(t, timbre) {
-  const len = 0.05;
-  const src = noiseSrc(len);
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = timbre === 'nylon' ? 900 : 1800; bp.Q.value = 0.9;
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  src.connect(bp); bp.connect(g); g.connect(buses.guitarIn); src.start(t); src.stop(t + len);
+// Cordes étouffées frappées : hauteur à peine perceptible, plus le bruit du médiator
+function chuck(t, ev, timbre) {
+  for (let s = 0; s < 6; s++) damp(s, t);
+  ev.notes.forEach((n, i) => playNote(t + i * 0.004, TUNING[n.s] + 7, { timbre, vel: 0.4, muted: true }));
+  const src = noiseSrc(0.04), g = ctx.createGain();
+  g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+  chain(src, filter('bandpass', timbre === 'nylon' ? 900 : 1800, 0, 0.9), g, buses.guitarIn);
+  src.start(t); src.stop(t + 0.04);
 }
 
+// Accords secs : dans ces styles la main gauche se relâche aussitôt l'accord joué (durée en temps)
+const SHORT = { reggae: 0.35, manouche: 0.6, funk: 0.5 };
 // Joue un événement de rythmique (gratté, pincé…) à l'instant t
-export function playGuitarEvent(t, ev, timbre, stepDur) {
+export function playGuitarEvent(t, ev, timbre, stepDur, style, beat) {
   ensureCtx();
-  if (ev.type === 'chuck') { chuck(t, timbre); ev.notes.forEach(n => {}); return; }
+  if (ev.type === 'chuck') { chuck(t, ev, timbre); return; }
   const notes = ev.notes.filter(n => n.f !== 'x').map(n => ({ s: n.s, midi: TUNING[n.s] + n.f }));
-  const order = ev.type === 'up' ? notes.sort((a, b) => b.s - a.s) : notes.sort((a, b) => a.s - b.s);
-  const spread = ev.type === 'down' || ev.type === 'up' ? (timbre === 'nylon' ? 0.022 : 0.012) : 0;
+  const strum = ev.type === 'down' || ev.type === 'up';
+  const order = notes.sort((a, b) => ev.type === 'up' ? b.s - a.s : a.s - b.s);
+  const spread = strum ? (timbre === 'nylon' ? 0.018 : 0.011) : 0;
   const vel = ev.type === 'up' ? 0.5 : ev.type === 'boogie' ? 0.8 : 0.7;
-  const dur = ev.type === 'boogie' ? stepDur * 0.9 : Math.max(0.5, stepDur * 6);
-  const hum = (Math.random() - 0.5) * 0.008;
-  order.forEach((n, i) => playNote(t + hum + i * spread * (0.85 + Math.random() * 0.3), n.midi, { timbre, vel: vel * (1 - i * 0.03) * (0.9 + Math.random() * 0.2), dur }));
+  const dur = ev.type === 'boogie' ? stepDur * 0.9 : SHORT[style] && notes.length > 2 ? SHORT[style] * beat : Math.max(0.5, stepDur * 6);
+  const start = t + (Math.random() - 0.5) * 0.008;
+  // un gratté vers le bas change d'accord : les cordes qu'il ne joue pas s'arrêtent
+  if (ev.type === 'down') for (let s = 0; s < 6; s++) if (!notes.some(n => n.s === s)) damp(s, start);
+  order.forEach((n, i) => playNote(start + i * spread * (0.85 + Math.random() * 0.3), n.midi,
+    { timbre, vel: vel * (1 - i * 0.03) * (0.9 + Math.random() * 0.2), dur, string: n.s }));
 }
 
-export function strumChord(frets, timbre = 'acoustic', t = null) {
+export function strumChord(frets, timbre = 'acoustic') {
   ensureCtx();
-  t = t ?? ctx.currentTime + 0.02;
-  frets.forEach((f, s) => { if (f >= 0) playNote(t + s * 0.03, TUNING[s] + f, { timbre, vel: 0.7, dur: 2.2 }); });
+  whenReady(timbre, () => {
+    const t = ctx.currentTime + 0.02;
+    frets.forEach((f, s) => { if (f >= 0) playNote(t + s * 0.03, TUNING[s] + f, { timbre, vel: 0.7, dur: 2.6, string: s }); else damp(s, t); });
+  });
 }
 export function playMidiSeq(midis, timbre = 'acoustic', gap = 0.32) {
   ensureCtx();
-  const t0 = ctx.currentTime + 0.05;
-  midis.forEach((m, i) => playNote(t0 + i * gap, m, { timbre, vel: 0.7, dur: gap * 2 }));
+  whenReady(timbre, () => {
+    const t0 = ctx.currentTime + 0.05;
+    midis.forEach((m, i) => playNote(t0 + i * gap, m, { timbre, vel: 0.7, dur: gap * 2 }));
+  });
 }
 
 // ---------------- Basse
+const BASS_LEVEL = 1.5;
 function bassNote(t, midi, dur, vel = 0.8) {
+  const src = sampleSrc('basse', midi);
+  if (!src) return synthBass(t, midi, dur, vel);
+  const g = ctx.createGain(), end = t + Math.max(0.06, dur);
+  g.gain.setValueAtTime(vel * BASS_LEVEL, t);
+  g.gain.setTargetAtTime(0, end - 0.03, 0.03); // la main gauche étouffe avant la note suivante
+  chain(src, filter('lowpass', 1500 + vel * 3000), g, buses.bassIn);
+  src.start(t); src.stop(end + 0.25);
+}
+function synthBass(t, midi, dur, vel) {
   const f = midiFreq(midi);
   const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
   const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 2;
@@ -321,9 +418,9 @@ function click(t, accent) {
 
 // ---------------- Lecteur (transport)
 // song : { bars:[{ chords:[{root,q}], guitarEv:[...], gSteps }], style, swing, timbre }
-let timer = null, playing = false;
+let timer = null, playing = false, run = 0;
 export function isPlaying() { return playing; }
-export function stop() { const was = playing; playing = false; clearTimeout(timer); timer = null; if (ctx && was) newBuses(); }
+export function stop() { const was = playing; playing = false; run++; clearTimeout(timer); timer = null; if (ctx && was) newBuses(); }
 export function hush() { if (ctx) newBuses(); }
 
 export function play(song, opts) {
@@ -336,7 +433,7 @@ export function play(song, opts) {
   const from = Math.max(0, opts.from ?? 0);
   const to = Math.min(song.bars.length - 1, opts.to ?? song.bars.length - 1);
   const swing = song.swing;
-  let t = ctx.currentTime + 0.1;
+  let t;
   let bar = countIn ? -1 : from;
   let loops = 0;
   const later = (time, fn) => setTimeout(() => playing && fn(), Math.max(0, (time - ctx.currentTime) * 1000));
@@ -360,7 +457,7 @@ export function play(song, opts) {
         const mult = 16 / B.gSteps;
         for (const ev of B.guitarEv) {
           const step = ev.step * mult;
-          playGuitarEvent(t0 + step * sd + swingOffset(step), ev, song.timbre, sd * mult);
+          playGuitarEvent(t0 + step * sd + swingOffset(step), ev, song.timbre, sd * mult, song.style, sd * 4);
         }
       }
       const b = bar;
@@ -377,14 +474,15 @@ export function play(song, opts) {
     // planifie la mesure suivante juste avant qu'elle commence
     timer = setTimeout(scheduleBar, Math.max(0, (t - ctx.currentTime - 0.3) * 1000));
   }
-  scheduleBar();
+  const me = run; // un arrêt pendant le chargement annule le départ
+  whenReady(song.timbre, () => { if (playing && me === run) { t = ctx.currentTime + 0.1; scheduleBar(); } });
 }
 
 // Séquence de notes (exercices) : peut boucler, s'arrête avec stop()
 // seq : [{ t (en pas), midi:[...] }], total = nombre de pas d'un tour
 export function playSequence(seq, { stepDur, total, loop = true, timbre = 'acoustic', metro = true, stepsPerBeat = 2, onEnd = () => {} }) {
   ensureCtx(); stop(); playing = true;
-  let t0 = ctx.currentTime + 0.15;
+  let t0;
   const tour = () => {
     if (!playing) return;
     seq.forEach(n => n.midi.forEach(m => playNote(t0 + n.t * stepDur, m, { timbre, vel: 0.7, dur: stepDur * 2.5 })));
@@ -393,7 +491,8 @@ export function playSequence(seq, { stepDur, total, loop = true, timbre = 'acous
     if (!loop) { timer = setTimeout(() => { playing = false; onEnd(); }, Math.max(0, (t0 - ctx.currentTime) * 1000)); return; }
     timer = setTimeout(tour, Math.max(0, (t0 - ctx.currentTime - 0.3) * 1000));
   };
-  tour();
+  const me = run;
+  whenReady(timbre, () => { if (playing && me === run) { t0 = ctx.currentTime + 0.15; tour(); } });
 }
 
 // Métronome seul
@@ -408,10 +507,8 @@ export function playMetronome(bpm) {
 }
 
 // Son de référence pour l'accordeur
-let refOsc = null;
 export function refTone(midi) {
-  ensureCtx(); stopRef();
-  playNote(ctx.currentTime + 0.02, midi, { timbre: 'acoustic', vel: 0.9, dur: 2.5 });
+  ensureCtx();
+  whenReady('acoustic', () => playNote(ctx.currentTime + 0.02, midi, { vel: 0.9, dur: 3 }));
 }
-export function stopRef() {}
 export function getCtx() { return ensureCtx(); }
