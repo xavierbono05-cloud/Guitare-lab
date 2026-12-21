@@ -2,6 +2,7 @@
 // grilles célèbres, grammaire des fonctions tonales, chaînes de Markov,
 // réharmonisation jazz, emprunts modaux, transformations néo-riemanniennes, vamps modaux.
 import { mod12, CHORDS as CHORD_Q } from './theory.js';
+import { PHRASES } from './phrases.js';
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const chance = p => Math.random() < p;
@@ -525,10 +526,34 @@ function genColtrane(nBars) {
     tip:'Commencez très lentement, en ne jouant que les fondamentales, puis les tierces de chaque accord.' };
 }
 
+// ---------------------------------------------------------------- 10. Phrases typiques du style
+// Assemble une ouverture, un milieu et une fin tirés du répertoire d'un style (voir phrases.js).
+export const hasPhrases = style => !!PHRASES[style];
+function genPhrases(style, nBars, level) {
+  const kits = PHRASES[style];
+  const fits = kits.filter(k => !k.sizes || k.sizes.includes(nBars));
+  const pool = fits.length ? fits : kits;
+  const K = pool[+weighted(Object.fromEntries(pool.map((k, i) => [i, k.weight || 1])))];
+  const pick = list => { const ok = list.filter(x => level !== 'deb' || !x.l); return rnd(ok.length ? ok : list); };
+  let plan; // [nom de la partie, phrase]
+  const o = pick(K.open), m = pick(K.mid || K.open), e = pick(K.end);
+  if (nBars <= 4) plan = [['Phrase', pick(K.short || K.open)]];
+  else if (nBars <= 8) plan = [['Ouverture', o], ['Fin', e]];
+  else if (nBars <= 12) plan = [['Ouverture', o], ['Milieu', m], ['Fin', e]];
+  else plan = K.form16 === 'oome' ? [['Ouverture', o], ['Reprise', o], ['Milieu', m], ['Fin', e]] : [['Ouverture', o], ['Milieu', m], ['Reprise', o], ['Fin', e]];
+  const bars = plan.flatMap(([, ph]) => ph.b.map(bar => bar.map(tok => {
+    const c = parseDeg(K.mode, tok), w = K.w[tok];
+    return w ? Object.assign(c, { fn: w[0], why: w[1] }) : c;
+  })));
+  const parts = plan.filter(([n]) => n !== 'Reprise').map(([n, ph]) => `${n} : ${ph.t}.`).join(' ');
+  return { method:'phrases', title: K.name, mode: K.mode, scale: K.scale, bars, why: `${K.why} ${parts}`, tip: K.tip };
+}
+
 // ---------------------------------------------------------------- Point d'entrée
 export const METHODS = {
   auto:       { name:'Auto (selon le style)', desc:'Choisit la méthode la plus pertinente pour le style.' },
   library:    { name:'Grilles célèbres', desc:'Des progressions réelles, utilisées dans des milliers de morceaux.' },
+  phrases:    { name:'Phrases du style', desc:'Assemble des phrases typiques : une ouverture, un milieu, une fin.' },
   functional: { name:'Fonctions tonales', desc:'Grammaire Tonique → Sous-dominante → Dominante.' },
   markov:     { name:'Chaîne de Markov', desc:'Probabilités d\'enchaînement observées dans des répertoires.' },
   reharm:     { name:'Réharmonisation jazz', desc:'Substitutions tritoniques, ii–V, dominantes secondaires.' },
@@ -540,12 +565,12 @@ export const METHODS = {
 };
 const AUTO = {
   pop:{ library:5, markov:3, functional:2, borrow:2, neo:0.5 }, rock:{ library:5, markov:3, modal:2, borrow:1 },
-  blues:{ library:8, modal:1 }, jazz:{ library:4, reharm:4, markov:2, functional:1 }, bossa:{ library:5, reharm:3, markov:1 },
+  blues:{ phrases:8, library:2, modal:1 }, jazz:{ library:4, reharm:4, markov:2, functional:1 }, bossa:{ library:5, reharm:3, markov:1 },
   funk:{ modal:5, library:4, markov:1 }, neosoul:{ library:4, modal:3, reharm:2, borrow:1 }, reggae:{ library:5, modal:2, markov:2 },
-  flamenco:{ library:6, modal:3 }, ballade:{ library:5, borrow:3, functional:2, neo:1, cliche:1 }, fingerstyle:{ library:5, borrow:2, functional:2, neo:2, modal:1, cliche:1 },
+  flamenco:{ phrases:7, library:2, modal:1 }, ballade:{ library:5, borrow:3, functional:2, neo:1, cliche:1 }, fingerstyle:{ library:5, borrow:2, functional:2, neo:2, modal:1, cliche:1 },
   country:{ library:7, markov:2 }, gospel:{ library:6, reharm:2, borrow:1 }, metal:{ library:6, modal:2, neo:1 }, punk:{ library:6, markov:2 },
-  manouche:{ library:6, reharm:2, cliche:1 }, celtic:{ library:5, modal:4 }, latin:{ library:6, markov:1 }, lofi:{ library:5, reharm:2, modal:1 },
-  cinema:{ library:4, neo:4, cliche:2, borrow:1 }, afro:{ library:6, modal:2 }, chanson:{ library:5, cliche:2, functional:2, borrow:1 }
+  manouche:{ library:6, reharm:2, cliche:1 }, celtic:{ phrases:7, library:2, modal:2 }, latin:{ library:6, markov:1 }, lofi:{ library:5, reharm:2, modal:1 },
+  cinema:{ library:4, neo:4, cliche:2, borrow:1 }, afro:{ phrases:7, library:2, modal:1 }, chanson:{ library:5, cliche:2, functional:2, borrow:1 }
 };
 
 // Méthodes cohérentes avec un style (pondérées)
@@ -556,7 +581,8 @@ export function generate({ style, method, bars, level, avoid = [] }) {
   for (let attempt = 0; attempt < 12; attempt++) {
     const m = method === 'auto' ? weighted(AUTO[style] || AUTO.pop) : method;
     let p;
-    if (m === 'library') {
+    if (m === 'phrases' && hasPhrases(style)) p = genPhrases(style, bars, level);
+    else if (m === 'library' || m === 'phrases') {
       let pool = LIBRARY.filter(x => x.styles.includes(style));
       if (!pool.length) pool = LIBRARY;
       const fresh = pool.filter(x => !avoid.includes('lib:' + x.id));

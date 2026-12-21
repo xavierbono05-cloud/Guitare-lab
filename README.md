@@ -6,6 +6,7 @@ Fonctionne sans installation, hors connexion après la première visite, et peut
 
 ## Méthodes de génération
 - Grilles célèbres (axe pop, blues 12 mesures, ii–V–I, cadence andalouse…)
+- Phrases du style (blues, flamenco, celtique, afro : ouverture, milieu, fin typiques)
 - Fonctions tonales (Tonique → Sous-dominante → Dominante)
 - Chaînes de Markov (probabilités d'enchaînement par répertoire)
 - Réharmonisation jazz (substitution tritonique, ii–V, dominantes secondaires, diminué de passage, backdoor)
@@ -16,6 +17,7 @@ Fonctionne sans installation, hors connexion après la première visite, et peut
 ## Structure
 - `index.html`, `css/style.css`
 - `js/theory.js` notes, accords, gammes · `js/voicings.js` calcul des doigtés · `js/harmony.js` générateurs
+- `js/phrases.js` phrases typiques par style (à compléter librement) · `js/groove.js` batterie et basse par style · `js/backup.js` sauvegarde dans un fichier
 - `js/rhythm.js` motifs et tablatures · `js/audio.js` synthèse sonore · `js/exercises.js` · `js/tuner.js` · `js/svg.js`
 - `sw.js` + `manifest.webmanifest` : application installable et hors ligne
 
