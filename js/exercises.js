@@ -7,11 +7,12 @@ const LV = { deb:0, int:1, adv:2 };
 
 // Convertit une liste de notes (une par croche) en lignes de tablature
 function notesToTab(bars, labels, steps = 8) {
+  const per = steps === 16 ? 1 : 2; // mesures par ligne
   const pat = { seq: Array(steps).fill('-').join(' ') };
   const lines = [];
-  for (let i = 0; i < bars.length; i += 2) {
-    const evs = bars.slice(i, i + 2).map(b => b.map((n, k) => n ? { step: k, tok: '', type: 'pluck', notes: Array.isArray(n) ? n : [n] } : null).filter(Boolean));
-    lines.push(renderTabLine(evs, pat, labels.slice(i, i + 2)));
+  for (let i = 0; i < bars.length; i += per) {
+    const evs = bars.slice(i, i + per).map(b => b.map((n, k) => n ? { step: k, tok: '', type: 'pluck', notes: Array.isArray(n) ? n : [n] } : null).filter(Boolean));
+    lines.push(renderTabLine(evs, pat, labels.slice(i, i + per)));
   }
   return lines.join('\n\n');
 }
@@ -188,6 +189,62 @@ export const EXERCISES = [
 ];
 
 export function exercisesFor(level) { return EXERCISES.filter(e => LV[e.lvl] <= LV[level]); }
+
+// ---------------------------------------------------------------------------
+// Exercice « à la manière de » : la phrase d'un artiste (voir artists.js) posée sur les accords de la grille
+const near = (list, midi) => list.reduce((b, n) => !b || Math.abs(n.midi - midi) < Math.abs(b.midi - midi) ? n : b, null);
+export function artistExercise(a) {
+  const x = a.exo, steps = x.steps || 8;
+  return { id: 'art-' + a.id, name: x.name, lvl: x.lvl, type: 'tab', why: x.why, how: x.how, artist: a.name,
+    build(song) {
+      const chords = song.chords.slice(0, 8);
+      const avg = Math.round(chords.reduce((s, c) => s + (c.v.avg || 3), 0) / chords.length);
+      const lo = Math.max(1, avg - 2), hi = lo + 4;
+      const strs = x.oct ? [0, 1, 2, 3] : [0, 1, 2, 3, 4, 5];
+      const grid = SCALES[a.scales.find(k => SCALES[k] && gridFits(SCALES[k].iv, song))] || SCALES[scaleForProgression(song) || 'ionian'];
+      const target = c => { const iv = CHORDS[c.q].iv; return mod12(c.root + (x.t === '3' ? iv.find(i => i >= 2 && i <= 5) ?? iv[1] : 0)); };
+      let cur = x.t === 'R' ? 52 : 62;
+      const spots = chords.map(c => { // note visée de chaque accord, la plus proche de la précédente
+        const n = near(positionsIn([target(c)], lo, hi, strs), (cur + 60) / 2); cur = n.midi; return n;
+      });
+      const bars = [], labels = [];
+      chords.forEach((c, i) => {
+        const iv = CHORDS[c.q].iv, next = spots[(i + 1) % spots.length];
+        const minor = iv.includes(3) && !iv.includes(4) || c.q === '5';
+        const played = c.v.frets.map((f, s) => ({ s, f, midi: TUNING[s] + f })).filter(n => n.f >= 0);
+        const bass = played[0], alt = played.slice(1, 4).find(n => mod12(n.midi - bass.midi) === 7) || played[1];
+        let pool, zero;
+        if (x.pool === 'shape') { pool = played.slice(1); zero = pool.length - 1; }
+        else {
+          const rel = x.pool === 'arp' ? iv : x.pool === 'grid' ? null : iv.includes(6) ? iv : minor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9];
+          const pcs = (rel ? rel.map(k => mod12(c.root + k)) : grid.iv.map(k => mod12(song.key + k))).concat(target(c));
+          pool = uniqPitch(positionsIn(pcs, lo, hi, strs)); zero = pool.findIndex(n => n.midi === spots[i].midi);
+        }
+        const at = k => pool[Math.max(0, Math.min(pool.length - 1, zero + k))];
+        const note = tok => {
+          if (tok === '.') return null;
+          if (tok === '>') return [pool.find(n => n.midi > next.midi) || next];
+          if (tok === '<') return [positionsIn([mod12(next.midi - 1)], lo - 1, hi, strs).find(n => n.midi === next.midi - 1) || next];
+          const [p, q] = tok.split('&').map(k => at(+k));
+          if (x.oct) { const d = p.s < 2 ? 2 : 3; return [p, { s: p.s + 2, f: p.f + d }]; }
+          if (!q || q.midi === p.midi) return [p];
+          if (q.s !== p.s) return [p, q];
+          // deux notes sur la même corde : la plus grave se joue sur la corde d'en dessous
+          const [low, high] = p.midi < q.midi ? [p, q] : [q, p];
+          const other = positionsIn([mod12(low.midi)], lo, hi + 3, [low.s - 1]).find(n => n.midi === low.midi);
+          return other ? [other, high] : [p];
+        };
+        const seq = (i % 2 ? x.b : x.a).split(' ').map(note);
+        if (x.bass) x.bass.split(' ').forEach((k, j) => { if (k !== '.') seq[j] = [k === 'A' ? alt : bass].concat((seq[j] || []).filter(n => n.s !== (k === 'A' ? alt : bass).s)); });
+        bars.push(seq.map(l => l && l.map(n => ({ s: n.s, f: n.f }))));
+        labels.push([c.name]);
+      });
+      const start = Math.max(40, Math.round(a.bpm * 0.5 / 5) * 5);
+      return { tab: notesToTab(bars, labels, steps), audio: audioFromBars(bars, steps), bpm: [0, 10, 20, 30, 40].map(d => start + d) };
+    } };
+}
+// La gamme convient-elle à toutes les fondamentales de la grille ?
+function gridFits(iv, song) { return song.chords.every(c => iv.includes(mod12(c.root - song.key))); }
 
 // Suivi de progression (stocké sur l'appareil)
 const PKEY = 'glab2_progress';

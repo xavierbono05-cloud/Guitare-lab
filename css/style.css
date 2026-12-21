@@ -365,3 +365,7 @@ label.lbl.wl { display: flex; align-items: center; }
   .st-imp .imp-oth, .st-imp .imp-tools { justify-content: flex-start; }
 }
 .st-imp .imp-l > *, .st-imp .imp-r > * { flex: none; }
+
+.traits { margin: 6px 0 10px; padding-left: 20px; } .traits li { margin: 5px 0; }
+[hidden] { display: none !important; }
+#w-style[hidden] + div { grid-column: 1 / -1; }

@@ -1,7 +1,7 @@
 // Service worker : l'app fonctionne hors connexion après la première visite.
-const CACHE = 'glab-v2-9';
+const CACHE = 'glab-v2-10';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/theory.js', 'js/voicings.js', 'js/harmony.js', 'js/rhythm.js', 'js/audio.js', 'js/svg.js', 'js/exercises.js', 'js/tuner.js', 'js/custom.js', 'js/journal.js', 'js/scales.js', 'js/phrases.js', 'js/groove.js', 'js/backup.js'];
+  'js/app.js', 'js/theory.js', 'js/voicings.js', 'js/harmony.js', 'js/rhythm.js', 'js/audio.js', 'js/svg.js', 'js/exercises.js', 'js/tuner.js', 'js/custom.js', 'js/journal.js', 'js/scales.js', 'js/phrases.js', 'js/groove.js', 'js/artists.js', 'js/backup.js'];
 // Instruments enregistrés : gardés d'une version à l'autre, et jamais bloquants pour l'installation
 const SOUNDS = 'glab-sons-1';
 const SAMPLES = { basse: [25, 28, 31, 34, 37, 40, 43, 46, 49], elec: [40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84], folk: [38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 73, 74], nylon: [38, 40, 42, 44, 45, 47, 49, 50, 52, 54, 55, 57, 59, 61, 63, 64, 66, 68, 69, 71, 73, 75, 76, 78, 79, 80, 81] };

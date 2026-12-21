@@ -14,6 +14,9 @@ Fonctionne sans installation, hors connexion après la première visite, et peut
 - Transformations néo-riemanniennes (P, L, R)
 - Vamps modaux (dorien, mixolydien, lydien, phrygien, éolien)
 
+## À la manière de
+Choisir un artiste règle la guitare, le tempo, l'accompagnement, les grilles, les rythmiques, la gamme d'impro, une fiche et un exercice. Tout le contenu est original. Pour ajouter un artiste : un bloc de plus dans `js/artists.js` (mode d'emploi en tête du fichier).
+
 ## Structure
 - `index.html`, `css/style.css`
 - `js/theory.js` notes, accords, gammes · `js/voicings.js` calcul des doigtés · `js/harmony.js` générateurs

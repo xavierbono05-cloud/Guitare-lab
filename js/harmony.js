@@ -3,6 +3,7 @@
 // réharmonisation jazz, emprunts modaux, transformations néo-riemanniennes, vamps modaux.
 import { mod12, CHORDS as CHORD_Q } from './theory.js';
 import { PHRASES } from './phrases.js';
+import { ARTISTS } from './artists.js';
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const chance = p => Math.random() < p;
@@ -529,8 +530,7 @@ function genColtrane(nBars) {
 // ---------------------------------------------------------------- 10. Phrases typiques du style
 // Assemble une ouverture, un milieu et une fin tirés du répertoire d'un style (voir phrases.js).
 export const hasPhrases = style => !!PHRASES[style];
-function genPhrases(style, nBars, level) {
-  const kits = PHRASES[style];
+function genPhrases(kits, nBars, level) {
   const fits = kits.filter(k => !k.sizes || k.sizes.includes(nBars));
   const pool = fits.length ? fits : kits;
   const K = pool[+weighted(Object.fromEntries(pool.map((k, i) => [i, k.weight || 1])))];
@@ -576,12 +576,14 @@ const AUTO = {
 // Méthodes cohérentes avec un style (pondérées)
 export function methodsFor(style) { return AUTO[style] || AUTO.pop; }
 
-export function generate({ style, method, bars, level, avoid = [] }) {
+// artist : id d'un artiste (mode « À la manière de »), ses propres grilles remplacent alors la méthode
+export function generate({ style, method, bars, level, avoid = [], artist = '' }) {
   let best = null;
   for (let attempt = 0; attempt < 12; attempt++) {
     const m = method === 'auto' ? weighted(AUTO[style] || AUTO.pop) : method;
     let p;
-    if (m === 'phrases' && hasPhrases(style)) p = genPhrases(style, bars, level);
+    if (artist) p = Object.assign(genPhrases(ARTISTS[artist].kits, bars, level), { method: 'artist', artist });
+    else if (m === 'phrases' && hasPhrases(style)) p = genPhrases(PHRASES[style], bars, level);
     else if (m === 'library' || m === 'phrases') {
       let pool = LIBRARY.filter(x => x.styles.includes(style));
       if (!pool.length) pool = LIBRARY;
