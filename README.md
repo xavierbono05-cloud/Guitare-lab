@@ -18,7 +18,10 @@ Fonctionne sans installation, hors connexion après la première visite, et peut
 - `index.html`, `css/style.css`
 - `js/theory.js` notes, accords, gammes · `js/voicings.js` calcul des doigtés · `js/harmony.js` générateurs
 - `js/phrases.js` phrases typiques par style (à compléter librement) · `js/groove.js` batterie et basse par style · `js/backup.js` sauvegarde dans un fichier
-- `js/rhythm.js` motifs et tablatures · `js/audio.js` synthèse sonore · `js/exercises.js` · `js/tuner.js` · `js/svg.js`
+- `js/rhythm.js` motifs et tablatures · `js/audio.js` son (instruments enregistrés + batterie synthétisée), notes dans `samples/` · `js/exercises.js` · `js/tuner.js` · `js/svg.js`
 - `sw.js` + `manifest.webmanifest` : application installable et hors ligne
 
 Aucune dépendance, aucun outil de build : les fichiers sont servis tels quels par GitHub Pages.
+
+## Crédits
+Notes de guitare et de basse : [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) (N. P. Brosowsky), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), raccourcies et réencodées pour l'application.

@@ -70,6 +70,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 // ------------------------------------------------------------ Réglages
 function renderSettings() {
+  audio.preload(S.guitar);
   $('#gtr').innerHTML = Object.entries(GUITARS).map(([k, g]) => `<button data-v="${k}" class="${S.guitar === k ? 'on' : ''}"><span class="i">${g.icon}</span>${g.name}</button>`).join('');
   $$('#lvl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.level));
   const rec = GUITARS[S.guitar].styles;
