@@ -179,6 +179,23 @@ const LIST = [
     exo:{ name:'Basse et chant ensemble', lvl:'int', pool:'shape', t:'top', a:'0 . -1 . 0 . -1 .', b:'0 . -1 . -2 . -1 .', bass:'B . . . A . . .',
       why:'Deux voix pour une seule guitare : le pouce avance pendant que l\'aigu chante.', how:'Jouez chaque voix seule, puis les deux. La basse ne doit pas couvrir la mélodie.' } },
 
+  { id:'simongarfunkel', name:'Simon & Garfunkel', fam:'Pop et chanson', guitar:'acoustic', style:'fingerstyle', bpm:100, keys:{ major:[0,7,2], minor:[9,4,2] },
+    traits:['La guitare de Paul Simon en picking régulier : le pouce alterne les basses, les doigts brodent au-dessus.', 'Des harmonies simples, empruntées au folk anglais, avec des passages modaux sans dominante appuyée.', 'Des hammer-on et des notes de passage qui font bouger un accord tenu longtemps.', 'Deux voix qui chantent très proches, souvent à la tierce : l\'exercice s\'en inspire.'],
+    sound:'Guitare folk aux doigts, capodastre fréquent. Attaque légère et très régulière, près de la rosace.', listen:'« The Boxer », « Scarborough Fair »',
+    scales:['ionian','dorian','penta','aeolian'],
+    kits:[
+      { name:'Folk en picking', mode:'major', weight:4, why:'Des accords de premières cases reliés par une basse qui descend (I–V–vi) : la main gauche bouge peu, le picking fait avancer la chanson.', tip:'Gardez le pouce régulier comme une horloge, même pendant les changements d\'accord.', w:{ 'iii:m':['T','iii mineur : il relie I et vi en douceur, sans tension.'], 'bVII:':['EMP','bVII : couleur mixolydienne du folk anglais.'] },
+        open:[ p('I: | I: | V: | vi:m','la basse descend vers vi'), p('I: | iii:m | vi:m | I:','accords voisins'), p('I: V: | vi:m | V: | I:','changement rapide'), p('I: | IV: | I: | V:','simple et clair') ],
+        mid:[ p('vi:m | V: | IV: | I:','couplet plus sombre') ],
+        end:[ p('V: | V: | IV: | I:','la dominante se détend par IV'), p('IV: | iii:m | ii:m | I:','descente par degrés'), p('vi:m | V: | IV: V: | I:','dernière montée'), p('bVII: | IV: | I: | I:','couleur mixolydienne') ] },
+      { name:'Ballade modale', mode:'minor', scale:'dorian', weight:3, why:'Le mode dorien des vieilles ballades anglaises : i, bVII et surtout un IV majeur, dont la tierce est la note claire du mode. Aucune dominante majeure.', tip:'Attendez le IV majeur : c\'est là que la lumière entre.', w:{ 'IV:':['MOD','IV majeur en mineur : sa tierce est la 6te majeure, signature du mode dorien.'], 'bVII:':['MOD','bVII : l\'autre pilier des mélodies modales.'] },
+        open:[ p('i:m | i:m | bVII: | i:m','bourdon et bVII'), p('i:m | bIII: | IV: | i:m','la lumière du IV majeur'), p('i:m | bVII: | i:m | IV:','deux couleurs en réponse') ],
+        mid:[ p('bIII: | bIII: | bVII: | bVII:','ouverture') ],
+        end:[ p('bIII: bVII: | i:m | bVII: | i:m','retour modal'), p('i:m | bVII: | i:m | i:m','conclusion sans dominante'), p('IV: | bVII: | i:m | i:m','IV–bVII–i') ] } ],
+    pats:[ pat('Arpège régulier', 'deb', 'B 3 2 1 A 3 2 1', 'Une note par croche, toutes au même volume.'), pat('Picking alterné', 'int', 'B 2 A 1 B 3 A 2', 'Le pouce joue un coup sur deux, sans jamais s\'arrêter.'), pat('Picking pincé', 'adv', 'P - 3 2 A - 1 - B 2 3 1 A - 2 -', 'Le premier temps pince basse et mélodie ensemble.') ],
+    exo:{ name:'Deux voix à la tierce', lvl:'int', pool:'grid', t:'3', a:'0&2 . 1&3 . 0&2 . -1&1 .', b:'0&2 . . . -1&1 . 0&2 .',
+      why:'Deux mélodies parallèles à distance de tierce : le son des duos vocaux folk, sur une seule guitare.', how:'Pincez les deux notes exactement ensemble. Chantez la voix du bas pendant que vous jouez, puis celle du haut.' } },
+
   { id:'sheeran', name:'Ed Sheeran', fam:'Pop et chanson', guitar:'acoustic', style:'pop', bpm:92, keys:{ major:[7,2,4,0], minor:[4,9,11] },
     traits:['La guitare sert de batterie : la paume frappe les cordes sur 2 et 4.', 'Quatre accords qui tournent, empilés couche par couche avec un looper.', 'Des accords ouverts avec des notes communes dans l\'aigu.', 'Des arpèges très réguliers dans les ballades.'],
     sound:'Petite guitare acoustique, capodastre fréquent. Frappez les cordes au-dessus de la rosace pour la « caisse claire ».', listen:'« Thinking Out Loud »',
