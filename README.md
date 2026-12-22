@@ -27,4 +27,9 @@ Choisir un artiste règle la guitare, le tempo, l'accompagnement, les grilles, l
 Aucune dépendance, aucun outil de build : les fichiers sont servis tels quels par GitHub Pages.
 
 ## Crédits
-Notes de guitare et de basse : [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) (N. P. Brosowsky), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), raccourcies et réencodées pour l'application.
+Tous les enregistrements sont dans le domaine public (CC0). Merci à leurs auteurs :
+- guitares folk et classique, basse : [Meta Open Sound](https://github.com/facebookincubator/Meta-open-sound)
+- Stratocaster : [FreePats, FSBS Electric Guitar](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html)
+- guitare à micros doubles et cordes étouffées : [Karoryfer, Emilyguitar](https://github.com/sfzinstruments/karoryfer.emilyguitar)
+
+Les notes ont été raccourcies, réaccordées et regroupées dans un fichier par instrument (`samples/`, avec `index.json`).

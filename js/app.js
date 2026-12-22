@@ -120,6 +120,7 @@ function setArtist(id) {
   Object.assign(S, { artist: id, guitar: a.guitar, style: a.style, method: 'auto', pattern: 'auto', key: 'auto', mode: 'auto', tempo: 'auto' });
   save('glab2_artist', id);
 }
+audio.onStatus(s => toast(s === 'attente' ? '🎸 Chargement des vrais instruments…' : 'Sons enregistrés introuvables : son de secours. Vérifiez la connexion.'));
 function bindSettings() {
   $('#by').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || (b.dataset.v === 'artist') === !!S.artist) return;
@@ -323,6 +324,7 @@ function artistHtml(s) {
       <p class="muted small">Grilles, rythmiques et exercice originaux : ils reprennent des habitudes de jeu, pas ses morceaux.</p></div>`;
 }
 function renderSong() {
+  audio.setStyle(song.style);
   const s = song;
   keepSong();
   const scaleK = scaleForProgression(s);
