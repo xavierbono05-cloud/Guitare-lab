@@ -5,7 +5,7 @@
 // Une phrase  : { b:[mesures], t:'ce qu'elle fait', l:1 si elle est réservée aux niveaux intermédiaire et avancé }
 // Une mesure  : 'I7' ou, avec deux accords, 'I7 IV7'. Notation des accords : voir parseDeg dans harmony.js.
 
-const p = (bars, t, l = 0) => ({ b: bars.split('|').map(x => x.trim().split(/\s+/)), t, l });
+export const p = (bars, t, l = 0) => ({ b: bars.split('|').map(x => x.trim().split(/\s+/)), t, l });
 
 const BLUES_W = {
   'v:m7': ['SD', 'v mineur : avec le I7 qui suit, il forme un ii–V vers le IV7. Couleur jazz-blues.'],

@@ -4,7 +4,7 @@ import { getProgress, exercisesFor } from './exercises.js';
 
 const KEY = 'glab2_journal';
 const LV = { deb:0, int:1, adv:2 };
-const blank = () => ({ days: {}, grids: [], quals: {}, chords: {}, methods: {}, styles: {}, ear: {}, impro: 0, stage: 0, progTempo: 0 });
+const blank = () => ({ days: {}, grids: [], quals: {}, chords: {}, methods: {}, styles: {}, artists: {}, ear: {}, impro: 0, stage: 0, progTempo: 0 });
 let J = load();
 
 function load() {
@@ -24,11 +24,12 @@ export function addTime(sec, kind = 'grid') {
 // Une grille compte comme « travaillée » quand on l'a jouée en entier au moins une fois
 export function logGrid(song, extra) {
   const sig = song.chords.map(c => c.name).join(' ');
-  const g = Object.assign({ d: Date.now(), t: song.title, sig, method: song.method, style: song.style, guitar: song.guitar, level: song.level,
+  const g = Object.assign({ d: Date.now(), t: song.title, sig, method: song.method, style: song.style, artist: song.artist, guitar: song.guitar, level: song.level,
     names: [...new Set(song.chords.map(c => c.name))], qs: [...new Set(song.chords.map(c => c.q))] }, extra);
   J.grids = [g].concat(J.grids.filter(x => x.sig !== sig)).slice(0, 30);
   song.chords.forEach(c => { J.quals[c.q] = (J.quals[c.q] || 0) + 1; J.chords[c.name] = (J.chords[c.name] || 0) + 1; });
-  if (song.method !== 'custom') J.methods[song.method] = (J.methods[song.method] || 0) + 1;
+  if (song.artist) J.artists[song.artist] = (J.artists[song.artist] || 0) + 1;
+  if (!['custom', 'artist'].includes(song.method)) J.methods[song.method] = (J.methods[song.method] || 0) + 1;
   J.styles[song.style] = (J.styles[song.style] || 0) + 1;
   persist();
 }

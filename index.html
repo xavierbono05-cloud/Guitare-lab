@@ -37,6 +37,9 @@
       </details>
       <details id="settings"><summary>⚙️ Réglages (guitare, niveau, style, méthode…)</summary>
       <p class="muted small">🎲 Le dé tire au hasard tous les réglages <b>ouverts 🔓</b> et garde ceux que vous verrouillez <b>🔒</b> (touchez le cadenas). Le tirage reste cohérent : guitare adaptée au style, tonalité adaptée à la guitare.</p>
+      <label class="lbl">Des grilles dans</label>
+      <div class="seg" id="by"><button data-v="style">🎼 Un style</button><button data-v="artist">🎤 À la manière de…</button></div>
+      <div id="w-artist" hidden><label class="lbl wl" for="artist">Artiste<button class="lk" data-lk="artist"></button></label><select id="artist"></select></div>
       <label class="lbl wl">Ma guitare<button class="lk" data-lk="guitar"></button></label>
       <div class="gtr" id="gtr"></div>
       <label class="lbl wl">Mon niveau<button class="lk" data-lk="level"></button></label>
@@ -44,15 +47,15 @@
         <button data-v="deb">Débutant</button><button data-v="int">Intermédiaire</button><button data-v="adv">Avancé</button>
       </div>
       <div class="grid2">
-        <div><label class="lbl wl" for="style">Style<button class="lk" data-lk="style"></button></label><select id="style"></select></div>
+        <div id="w-style"><label class="lbl wl" for="style">Style<button class="lk" data-lk="style"></button></label><select id="style"></select></div>
         <div><label class="lbl wl" for="key">Tonalité<button class="lk" data-lk="key"></button></label><select id="key"></select></div>
       </div>
       <div class="grid2">
         <div><label class="lbl wl" for="mode">Mode<button class="lk" data-lk="mode"></button></label><select id="mode"><option value="auto">Auto (selon la grille)</option><option value="major">Majeur</option><option value="minor">Mineur</option></select></div>
         <div><label class="lbl wl" for="tempo">Tempo<button class="lk" data-lk="tempo"></button></label><select id="tempo"></select></div>
       </div>
-      <label class="lbl wl" for="method">Méthode harmonique<button class="lk" data-lk="method"></button></label>
-      <select id="method"></select>
+      <div id="w-method"><label class="lbl wl" for="method">Méthode harmonique<button class="lk" data-lk="method"></button></label>
+      <select id="method"></select></div>
       <p class="muted small" id="method-desc"></p>
       <div class="grid2">
         <div><label class="lbl wl" for="nbars">Longueur<button class="lk" data-lk="nbars"></button></label>

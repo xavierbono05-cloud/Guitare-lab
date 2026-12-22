@@ -1,10 +1,11 @@
 import { KEYS, CHORDS, SCALES, mod12, noteName, simplify, enrich, roman, chordPcs, intervalLabel, intervalRole, scaleForChord, TUNING, SHARP, FR } from './theory.js';
 import { profileFor, findVoicings, voiceProgression } from './voicings.js';
 import { generate, METHODS, methodsFor, hasPhrases } from './harmony.js';
+import { ARTISTS, artistName, artistPatterns, allArtistPatterns } from './artists.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
 import * as audio from './audio.js';
 import { chordDiagram, fretboard, improBoard, roleColor, DEG_LEGEND } from './svg.js';
-import { exercisesFor, scaleForProgression, getProgress, saveProgress } from './exercises.js';
+import { exercisesFor, artistExercise, scaleForProgression, getProgress, saveProgress } from './exercises.js';
 import { startTuner, stopTuner } from './tuner.js';
 import { parseProgression, analyze, substitutions } from './custom.js';
 import * as J from './journal.js';
@@ -54,10 +55,16 @@ const FN_S = { x:'Chromatique', T:'Tonique', SD:'Sous-dom.', D:'Dominante', sec:
 const FN = { x:'Hors tonalité', T:'Tonique', SD:'Sous-dominante', D:'Dominante', sec:'Dom. secondaire', tri:'Subst. tritonique', EMP:'Emprunt', MOD:'Modal', NR:'Néo-riemannien', pass:'Passage', blues:'Blues' };
 
 // ------------------------------------------------------------ État
-const methodName = m => m === 'custom' ? 'Ma grille' : METHODS[m].name;
-const DEF = { guitar:'acoustic', level:'deb', style:'pop', key:'auto', mode:'auto', tempo:'auto', method:'auto', nbars:8, pattern:'auto', locks:{ level:true } };
-const LOCKS = ['guitar','level','style','key','mode','tempo','method','nbars','pattern'];
-const LOCK_NAMES = { guitar:'guitare', level:'niveau', style:'style', key:'tonalité', mode:'mode', tempo:'tempo', method:'méthode', nbars:'longueur', pattern:'rythmique' };
+const methodName = m => m === 'custom' ? 'Ma grille' : m === 'artist' ? 'Grille originale' : METHODS[m].name;
+// Mode « À la manière de » : S.artist contient l'id de l'artiste, ou rien en mode style
+const like = id => /^[aeiouyéèh]/i.test(artistName(id)) ? `À la manière d'${artistName(id)}` : `À la manière de ${artistName(id)}`;
+const whose = s => s.artist ? like(s.artist) : STYLES[s.style].name;
+const songPatterns = artist => artist ? artistPatterns(artist, S.level) : patternsFor(S.style, S.level);
+const DEF = { guitar:'acoustic', level:'deb', style:'pop', artist:'', key:'auto', mode:'auto', tempo:'auto', method:'auto', nbars:8, pattern:'auto', locks:{ level:true } };
+const LOCKS = ['guitar','level','style','artist','key','mode','tempo','method','nbars','pattern'];
+const LOCK_NAMES = { guitar:'guitare', level:'niveau', style:'style', artist:'artiste', key:'tonalité', mode:'mode', tempo:'tempo', method:'méthode', nbars:'longueur', pattern:'rythmique' };
+// verrous qui comptent dans le mode choisi (style ou artiste)
+const activeLocks = () => LOCKS.filter(k => S.locks[k] && !(S.artist ? ['style', 'method'] : ['artist']).includes(k));
 const firstVisit = !localStorage.getItem('glab2_settings');
 let S = Object.assign({}, DEF, load('glab2_settings', {}));
 S.locks = Object.assign({}, DEF.locks, S.locks || {});
@@ -71,12 +78,19 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 // ------------------------------------------------------------ Réglages
 function renderSettings() {
   audio.preload(S.guitar);
+  if (S.artist && !ARTISTS[S.artist]) S.artist = ''; // artiste d'une autre version de l'app
+  const A = ARTISTS[S.artist];
   $('#gtr').innerHTML = Object.entries(GUITARS).map(([k, g]) => `<button data-v="${k}" class="${S.guitar === k ? 'on' : ''}"><span class="i">${g.icon}</span>${g.name}</button>`).join('');
   $$('#lvl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.level));
   const rec = GUITARS[S.guitar].styles;
   if (!STYLES[S.style]) S.style = rec[0];
   const opt = k => `<option value="${k}" ${S.style === k ? 'selected' : ''}>${STYLES[k].name}</option>`;
   $('#style').innerHTML = `<optgroup label="Conseillés pour ${GUITARS[S.guitar].name}">${rec.map(opt).join('')}</optgroup><optgroup label="Autres styles">${Object.keys(STYLES).filter(k => !rec.includes(k)).map(opt).join('')}</optgroup>`;
+  $$('#by button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'artist') === !!A));
+  $('#w-style').hidden = $('#w-method').hidden = $('#method-desc').hidden = !!A;
+  $('#w-artist').hidden = !A;
+  const fams = [...new Set(Object.values(ARTISTS).map(a => a.fam))];
+  $('#artist').innerHTML = fams.map(f => `<optgroup label="${f}">${Object.values(ARTISTS).filter(a => a.fam === f).map(a => `<option value="${a.id}" ${S.artist === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>`).join('');
   $('#key').innerHTML = `<option value="auto">Auto (adaptée)</option>` + KEYS.map(k => `<option value="${k.pc}" ${String(S.key) === String(k.pc) ? 'selected' : ''}>${k.n} (${FR[k.n]})</option>`).join('');
   if (S.method === 'phrases' && !hasPhrases(S.style)) S.method = 'auto';
   $('#method').innerHTML = Object.entries(METHODS).filter(([k]) => k !== 'phrases' || hasPhrases(S.style)).map(([k, m]) => `<option value="${k}" ${S.method === k ? 'selected' : ''}>${m.name}</option>`).join('');
@@ -87,21 +101,35 @@ function renderSettings() {
   if (S.tempo !== 'auto' && !tempos.includes(+S.tempo)) tempos.push(+S.tempo), tempos.sort((a, b) => a - b);
   $('#tempo').innerHTML = `<option value="auto">Auto (${autoBpm()} BPM)</option>` + tempos.map(t => `<option value="${t}" ${String(S.tempo) === String(t) ? 'selected' : ''}>${t} BPM</option>`).join('');
   $$('.lk').forEach(b => { const on = !!S.locks[b.dataset.lk]; b.classList.toggle('on', on); b.textContent = on ? '🔒' : '🔓'; b.title = on ? 'Verrouillé : le dé n\'y touche pas' : 'Ouvert : le dé peut le changer'; });
-  const pats = patternsFor(S.style, S.level);
+  const pats = songPatterns(S.artist);
   if (S.pattern !== 'auto' && !pats.find(p => p.id === S.pattern)) S.pattern = 'auto';
   $('#pattern').innerHTML = `<option value="auto">Variée (au hasard)</option>` + pats.map(p => `<option value="${p.id}" ${S.pattern === p.id ? 'selected' : ''}>${p.name}</option>`).join('');
   const snd = SOUND[S.guitar];
-  $('#gtip').innerHTML = `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}<br><span class="small">🎧 À écouter : ${INFL[S.style] || ''}</span>` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
+  $('#gtip').innerHTML = A ? `<b>${esc(like(A.id))}</b><br>${esc(A.sound)}<br><span class="small">🎧 À écouter : ${esc(A.listen)}</span>` + (S.guitar === A.guitar ? '' : `<br><i>Guitare habituelle pour ce jeu : ${GUITARS[A.guitar].full}.</i>`) : `<b>${GUITARS[S.guitar].full} · ${STYLES[S.style].name}</b><br>${snd[S.style] || snd._}<br><span class="small">🎧 À écouter : ${INFL[S.style] || ''}</span>` + (rec.includes(S.style) ? '' : `<br><i>Ce style n'est pas le terrain naturel de cette guitare : les voicings sont adaptés au mieux.</i>`);
   $('#top-sub').innerHTML = `${GUITARS[S.guitar].name} · ${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]}`;
   const keyTxt = S.key === 'auto' ? 'tonalité auto' : 'en ' + KEYS.find(k => String(k.pc) === String(S.key)).n + (S.mode === 'minor' ? 'm' : '');
   const modeTxt = S.mode === 'auto' || S.key !== 'auto' ? '' : S.mode === 'minor' ? ' · mineur' : ' · majeur';
-  const nLock = LOCKS.filter(k => S.locks[k]).length;
-  $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${STYLES[S.style].name}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]} · ${METHODS[S.method].name} · ${keyTxt}${modeTxt} · ${S.nbars} mes.${S.tempo !== 'auto' ? ' · ' + S.tempo + ' BPM' : ''}${nLock ? ` · 🔒${nLock}` : ''}`;
+  const nLock = activeLocks().length;
+  $('#sum').innerHTML = `<b>${GUITARS[S.guitar].icon} ${GUITARS[S.guitar].name} · ${esc(whose(S))}</b><br>${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[S.level]}${A ? '' : ' · ' + METHODS[S.method].name} · ${keyTxt}${modeTxt} · ${S.nbars} mes.${S.tempo !== 'auto' ? ' · ' + S.tempo + ' BPM' : ''}${nLock ? ` · 🔒${nLock}` : ''}`;
   save('glab2_settings', S);
   renderNextTip();
 }
+// L'artiste règle la guitare, l'accompagnement et le tempo ; niveau et longueur ne changent pas
+function setArtist(id) {
+  const a = ARTISTS[id];
+  Object.assign(S, { artist: id, guitar: a.guitar, style: a.style, method: 'auto', pattern: 'auto', key: 'auto', mode: 'auto', tempo: 'auto' });
+  save('glab2_artist', id);
+}
+audio.onStatus(s => toast(s === 'attente' ? '🎸 Chargement des vrais instruments…' : 'Sons enregistrés introuvables : son de secours. Vérifiez la connexion.'));
 function bindSettings() {
-  $('#gtr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.guitar = b.dataset.v; if (!GUITARS[S.guitar].styles.includes(S.style)) S.style = GUITARS[S.guitar].styles[0]; renderSettings(); });
+  $('#by').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || (b.dataset.v === 'artist') === !!S.artist) return;
+    if (b.dataset.v === 'style') { S.artist = ''; S.pattern = 'auto'; }
+    else { const last = load('glab2_artist', ''); setArtist(ARTISTS[last] ? last : 'bbking'); }
+    renderSettings();
+  });
+  $('#artist').onchange = e => { setArtist(e.target.value); renderSettings(); };
+  $('#gtr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.guitar = b.dataset.v; if (!S.artist && !GUITARS[S.guitar].styles.includes(S.style)) S.style = GUITARS[S.guitar].styles[0]; renderSettings(); });
   $('#lvl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.level = b.dataset.v; renderSettings(); });
   $('#style').onchange = e => { S.style = e.target.value; S.pattern = 'auto'; renderSettings(); };
   $('#key').onchange = e => { S.key = e.target.value; save('glab2_settings', S); };
@@ -120,7 +148,8 @@ function bindSettings() {
 function chooseKey(prog) {
   if (S.key !== 'auto') return +S.key;
   const minor = prog.mode === 'minor';
-  let pool;
+  let pool = ARTISTS[prog.artist]?.keys?.[prog.mode];
+  if (pool) { const easy = S.level === 'deb' ? pool.filter(k => (minor ? [9, 4, 2] : [0, 7, 2, 9, 4]).includes(k)) : []; return rnd(easy.length ? easy : pool); }
   if (prog.scale === 'phrygDom') pool = [4, 9, 11]; // Mi, La, Si : cordes à vide
   else if (S.guitar === 'acoustic' || S.level === 'deb') pool = minor ? [9, 4, 2] : [0, 7, 2, 9, 4];
   else if (S.style === 'metal') pool = minor ? [4, 2, 9] : [4, 9];
@@ -136,8 +165,9 @@ function useFlat(keyPc, mode) {
   const ref = mode === 'minor' ? mod12(keyPc + 3) : keyPc;
   return KEYS.find(k => k.pc === ref).flat;
 }
-function adaptQuality(q) {
+function adaptQuality(q, artist) {
   let r = simplify(q, S.level);
+  if (artist) return S.level === 'deb' && r === 'dim' ? 'm' : r; // les accords d'un artiste sont déjà choisis pour son jeu
   if (S.level === 'adv') r = enrich(r, S.style);
   if (S.guitar === 'lespaul' && S.style === 'rock' && S.level !== 'adv' && ['', 'm', 'maj7', 'm7'].includes(r)) r = '5';
   if (['metal', 'punk'].includes(S.style) && S.guitar !== 'nylon' && ['', 'm', 'maj7', 'm7', '7', 'sus4', 'sus2'].includes(r)) r = '5';
@@ -163,11 +193,12 @@ function displayQ(q) { return q.replace('maj7', 'maj7').replace('m7b5', 'm7♭5'
 // voicings : doigtés déjà choisis (grille ou favori rouvert) ; sinon ils sont calculés
 function buildSong(prog, keyPc, patternId, voicings) {
   gridPick = null; detailPick = null;
+  const artist = ARTISTS[prog.artist] ? prog.artist : '';
   const flat = useFlat(keyPc, prog.mode);
   const chords = [];
   prog.bars.forEach((bar, bi) => bar.forEach((c, k) => {
     const root = mod12(keyPc + c.off);
-    const q = prog.method === 'custom' || (prog.method === 'cliche' && S.level !== 'deb') ? c.q : (prog.method === 'cliche' ? (c.q === 'aug' || c.q === 'mMaj7' ? c.q : adaptQuality(c.q)) : adaptQuality(c.q));
+    const q = prog.method === 'custom' || (prog.method === 'cliche' && S.level !== 'deb') ? c.q : (prog.method === 'cliche' ? (c.q === 'aug' || c.q === 'mMaj7' ? c.q : adaptQuality(c.q)) : adaptQuality(c.q, prog.artist));
     const fl = prog.method === 'custom' ? !!c.flatSpelled || (flat && !c.src?.includes('#')) : spellFlat(c.off, q, flat);
     chords.push(Object.assign({}, c, { root, q, fl, origQ: c.q, bar: bi, half: bar.length > 1 ? k : -1,
       name: c.src && prog.method === 'custom' ? c.src : noteName(root, spellFlat(c.off, q, flat)) + displayQ(q), rn: roman(c.off, q) }));
@@ -175,8 +206,8 @@ function buildSong(prog, keyPc, patternId, voicings) {
   const kept = Array.isArray(voicings) && voicings.length === chords.length && voicings.every(v => v && Array.isArray(v.frets) && v.frets.length === 6);
   const vs = kept ? voicings : voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
   chords.forEach((c, i) => c.v = vs[i]);
-  const pats = patternsFor(S.style, S.level);
-  let pattern = (patternId && Object.values(PATTERNS).flat().find(p => p.id === patternId)) || (S.pattern !== 'auto' && pats.find(p => p.id === S.pattern));
+  const pats = songPatterns(artist);
+  let pattern = (patternId && Object.values(PATTERNS).flat().concat(allArtistPatterns).find(p => p.id === patternId)) || (S.pattern !== 'auto' && pats.find(p => p.id === S.pattern));
   if (!pattern) {
     // privilégie les motifs du niveau choisi, sans répéter le précédent
     const atLvl = pats.filter(p => p.lvl === S.level);
@@ -188,7 +219,7 @@ function buildSong(prog, keyPc, patternId, voicings) {
     const ev = barEvents(pattern, cs.map(c => c.v), cs.map(c => rootPosition(c.root, c.v ? c.v.pos || 3 : 3)));
     return { chords: cs, guitarEv: ev, gSteps: pattern.steps };
   });
-  return { prog, key: keyPc, flat, mode: prog.mode, scale: prog.scale, method: prog.method, style: S.style, guitar: S.guitar, level: S.level,
+  return { prog, key: keyPc, flat, mode: prog.mode, scale: prog.scale, method: prog.method, artist, style: S.style, guitar: S.guitar, level: S.level,
     chords, bars, pattern, swing: !!pattern.swing || ['blues','jazz'].includes(S.style), timbre: S.guitar,
     title: prog.title, why: prog.why, tip: prog.tip };
 }
@@ -196,7 +227,7 @@ function buildSong(prog, keyPc, patternId, voicings) {
 // Ce qu'il faut garder d'une grille pour la rouvrir à l'identique
 function snapshot() {
   return { prog: song.prog, key: song.key, pat: song.pattern.id, bpm, v: song.chords.map(c => c.v),
-    S: Object.assign({}, S, { guitar: song.guitar, style: song.style, level: song.level }) };
+    S: Object.assign({}, S, { guitar: song.guitar, style: song.style, level: song.level, artist: song.artist }) };
 }
 // La grille en cours est gardée : on la retrouve en rouvrant l'app
 function keepSong() { if (song) save('glab2_song', snapshot()); }
@@ -215,16 +246,16 @@ function restoreSong() {
   return true;
 }
 
-function autoBpm() { return STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0); }
+function autoBpm() { return (ARTISTS[S.artist] || STYLES[S.style]).bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0); }
 // Génère une grille en respectant le mode demandé (majeur / mineur) quand c'est possible
 function genProg() {
   let prog = null;
   for (let i = 0; i < 30; i++) {
-    const p = generate({ style: S.style, method: S.method, bars: S.nbars, level: S.level, avoid: i < 15 ? history : [] });
+    const p = generate({ artist: S.artist, style: S.style, method: S.method, bars: S.nbars, level: S.level, avoid: i < 15 ? history : [] });
     if (S.mode === 'auto' || p.mode === S.mode) return p;
     prog = prog || p;
   }
-  toast(`Pas de grille ${S.mode === 'minor' ? 'mineure' : 'majeure'} avec ce style et cette méthode`);
+  toast(`Pas de grille ${S.mode === 'minor' ? 'mineure' : 'majeure'} ${S.artist ? 'pour cet artiste' : 'avec ce style et cette méthode'}`);
   return prog;
 }
 const pick = rnd;
@@ -234,10 +265,17 @@ function surprise() {
   const L = S.locks, changed = [];
   const styleOk = (g, st) => GUITARS[g].styles.includes(st);
   if (!L.level) { S.level = pick(['deb', 'int', 'adv']); changed.push('level'); }
-  if (!L.style && !L.guitar) { S.guitar = pick(Object.keys(GUITARS)); S.style = pick(GUITARS[S.guitar].styles); changed.push('guitar', 'style'); }
+  if (S.artist) { // un autre artiste, en gardant la guitare si elle est verrouillée
+    const others = Object.values(ARTISTS).filter(a => a.id !== S.artist && (!L.guitar || a.guitar === S.guitar));
+    if (!L.artist && others.length) {
+      const a = pick(others);
+      Object.assign(S, { artist: a.id, style: a.style, guitar: a.guitar }); save('glab2_artist', a.id);
+    }
+  }
+  else if (!L.style && !L.guitar) { S.guitar = pick(Object.keys(GUITARS)); S.style = pick(GUITARS[S.guitar].styles); changed.push('guitar', 'style'); }
   else if (!L.style) { S.style = pick(GUITARS[S.guitar].styles.filter(x => x !== S.style)) || S.style; changed.push('style'); }
   else if (!L.guitar) { const gs = Object.keys(GUITARS).filter(g => styleOk(g, S.style)); if (gs.length) S.guitar = pick(gs.length > 1 ? gs.filter(g => g !== S.guitar) : gs); changed.push('guitar'); }
-  if (!L.method) { S.method = pickW(methodsFor(S.style)); changed.push('method'); }
+  if (!L.method && !S.artist) { S.method = pickW(methodsFor(S.style)); changed.push('method'); }
   if (!L.nbars) { S.nbars = pick([4, 8, 8, 8, 12, 16]); changed.push('nbars'); }
   if (!L.pattern) { S.pattern = 'auto'; changed.push('pattern'); }
   if (!L.mode) { S.mode = 'auto'; changed.push('mode'); }
@@ -250,8 +288,8 @@ function surprise() {
   if (!L.key) { S.key = String(song.key); changed.push('key'); }
   if (!L.tempo) { const t = Math.round((autoBpm() + (Math.random() * 24 - 12)) / 5) * 5; bpm = Math.max(50, Math.min(200, t)); S.tempo = String(bpm); updateBpmLabels(); }
   renderSettings();
-  const kept = LOCKS.filter(k => L[k]).map(k => LOCK_NAMES[k]);
-  $('#dice-note').textContent = `🎲 ${GUITARS[S.guitar].name} · ${STYLES[S.style].name} · ${keyLabel(song)} · ${bpm} BPM` + (kept.length ? ` — gardé : ${kept.join(', ')}` : '');
+  const kept = activeLocks().map(k => LOCK_NAMES[k]);
+  $('#dice-note').textContent = `🎲 ${GUITARS[S.guitar].name} · ${whose(S)} · ${keyLabel(song)} · ${bpm} BPM` + (kept.length ? ` — gardé : ${kept.join(', ')}` : '');
 }
 
 function newSong(scroll = true, fromDice = false) {
@@ -275,7 +313,18 @@ function keyLabel(s) {
   if (s.scale === 'phrygDom') return `${n} phrygien dominant`;
   return `${n} ${s.mode === 'minor' ? 'mineur' : 'majeur'} (${FR[n] || n} ${s.mode === 'minor' ? 'mineur' : 'majeur'})`;
 }
+// Fiche de l'artiste : ce qui fait son jeu, son son, et l'exercice qui va avec
+function artistHtml(s) {
+  const a = ARTISTS[s.artist]; if (!a) return '';
+  return `<div class="card" id="artist-card"><h2>🎤 Ce qui fait le jeu de ${esc(a.name)}</h2>
+      <ul class="traits">${a.traits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      <p><b>Son :</b> ${esc(a.sound)}</p>
+      <p><b>🎧 À écouter :</b> ${esc(a.listen)}</p>
+      <div class="btns noprint"><button class="btn sm" id="b-artist">🎯 Exercice : ${esc(a.exo.name)}</button></div>
+      <p class="muted small">Grilles, rythmiques et exercice originaux : ils reprennent des habitudes de jeu, pas ses morceaux.</p></div>`;
+}
 function renderSong() {
+  audio.setStyle(song.style);
   const s = song;
   keepSong();
   const scaleK = scaleForProgression(s);
@@ -291,7 +340,9 @@ function renderSong() {
     lines.push(renderTabLine(grp.map(b => b.guitarEv), s.pattern, grp.map(b => b.chords.map(c => c.name))));
   }
   const gOpts = gridScaleOptions(s, scaleK);
-  if (!gOpts.find(o => o.sk === gridPick)) gridPick = scaleK;
+  // la gamme préférée de l'artiste d'abord, si elle convient à la grille
+  const fav = !s.scale && ARTISTS[s.artist]?.scales.find(k => gOpts.some(o => o.sk === k && o.cover >= 0.5));
+  if (!gOpts.find(o => o.sk === gridPick)) gridPick = fav || scaleK;
   const gCur = gOpts.find(o => o.sk === gridPick) || gOpts[0];
   const scaleHtml = scaleK && gCur ? `<div class="card" id="grid-scale"><h2>🎶 Gammes pour improviser sur toute la grille</h2>
       ${gOpts.length > 1 ? `<p class="muted small">Plusieurs gammes marchent : chacune donne une couleur différente. Touchez-en une pour la voir sur le manche.</p>
@@ -306,7 +357,7 @@ function renderSong() {
 
   $('#result').innerHTML = `
     <div class="card hl">
-      <span class="badge m">${methodName(s.method)}</span><span class="badge">${STYLES[s.style].name}</span><span class="badge">${esc(keyLabel(s))}</span>
+      <span class="badge m">${methodName(s.method)}</span><span class="badge">${esc(whose(s))}</span><span class="badge">${esc(keyLabel(s))}</span>
       <h2 style="margin-top:6px">${esc(s.title)}</h2>
       <div class="bars dg" id="bars">${barsHtml}</div>
       <p class="muted small">Touchez un accord pour l'écouter et l'explorer (notes, rôle, autres doigtés, gamme).</p>
@@ -328,6 +379,7 @@ function renderSong() {
         <button class="btn sec sm" id="b-pdf">📄 PDF</button>
       </div>
     </div>
+    ${artistHtml(s)}
     <div class="card">
       <h2>🎸 Tablature · ${esc(s.pattern.name)}</h2>
       <div class="tip">${esc(s.pattern.tip)}</div>
@@ -338,6 +390,7 @@ function renderSong() {
     <div class="card"><h2>💡 Pour progresser</h2><div class="tip">${esc(s.tip)}</div>
       <p>Ensuite : allez dans <b>Exercices</b>, ils reprennent exactement les accords et la gamme de cette grille.</p></div>`;
   $('#bars').onclick = e => { const b = e.target.closest('.ch'); if (!b) return; openSheet(+b.dataset.i); };
+  const ax = $('#b-artist'); if (ax) ax.onclick = () => doAct({ type: 'exo', id: 'art-' + s.artist });
   $('#b-play').onclick = togglePlay;
   $('#b-var').onclick = () => newSong();
   $('#b-rhy').onclick = () => { const p = song.pattern; song = buildSong(song.prog, song.key); if (song.pattern.id === p.id) toast('Un seul motif disponible à ce niveau'); renderSong(); };
@@ -803,7 +856,7 @@ function sheetSVG() {
     <style>.cd-fr{fill:#94a3b8;font-size:11px;font-weight:700}.cd-x{fill:#94a3b8;font-size:13px}.cd-l{fill:#fff;font-size:8px;font-weight:800}.cd-n{fill:#94a3b8;font-size:8.5px}</style>
     <rect width="100%" height="100%" fill="#0b1020"/>
     <text x="${pad}" y="70" fill="#eef2ff" font-size="38" font-weight="800">${esc(s.title)}</text>
-    <text x="${pad}" y="112" fill="#38bdf8" font-size="21">${esc(keyLabel(s))} · ${esc(STYLES[s.style].name)} · ${esc(GUITARS[s.guitar].full)}</text>
+    <text x="${pad}" y="112" fill="#38bdf8" font-size="21">${esc(keyLabel(s))} · ${esc(whose(s))} · ${esc(GUITARS[s.guitar].full)}</text>
     <text x="${pad}" y="144" fill="#94a3b8" font-size="18">${esc(methodName(s.method))} · rythmique : ${esc(s.pattern.name)} · ${bpm} BPM</text>
     ${cells}
     <text x="${pad}" y="${tabTop + 8}" fill="#eef2ff" font-size="22" font-weight="800">Tablature · ${esc(s.pattern.name)}</text>
@@ -871,9 +924,10 @@ function bindMine() {
     $('#mine-err').innerHTML = errors.map(esc).join('<br>');
     if (!bars.length) return;
     const prog = analyze(bars);
+    if (S.artist) prog.artist = S.artist;
     audio.stop(); setPlayBtn(false);
     song = buildSong(prog, prog.key);
-    bpm = STYLES[S.style].bpm - (S.level === 'deb' ? 20 : S.level === 'int' ? 8 : 0);
+    bpm = autoBpm();
     renderSong();
     if (!errors.length) $('#mine').open = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -917,10 +971,11 @@ function renderExercises() {
   $('#exo-ctx').innerHTML = `Grille : <b>${esc(song.title)}</b> · ${esc(keyLabel(song))} · ${song.chords.map(c => esc(c.name)).filter((v, i, a) => a.indexOf(v) === i).join(' ')}`;
   const prog = getProgress();
   const list = exercisesFor(S.level);
+  if (song.artist) list.unshift(artistExercise(ARTISTS[song.artist]));
   $('#exo-list').innerHTML = list.map((ex, i) => {
     const p = prog[ex.id];
     return `<details class="card ex ${p ? 'done' : ''}" data-id="${ex.id}" ${i === 0 ? 'open' : ''}>
-      <summary><span>${i + 1}.</span><span>${esc(ex.name)}</span><span class="badge lv">${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[ex.lvl]}</span></summary>
+      <summary><span>${i + 1}.</span><span>${ex.artist ? `<small class="muted">🎤 ${esc(ex.artist)}</small><br>` : ''}${esc(ex.name)}</span><span class="badge lv">${{ deb:'Débutant', int:'Intermédiaire', adv:'Avancé' }[ex.lvl]}</span></summary>
       <div class="why">${esc(ex.why)}</div><p class="muted">${esc(ex.how)}</p>
       ${p && p.bpm ? `<p class="small">✅ Dernier tempo réussi : <b>${p.bpm} BPM</b>${p.best ? ` · record : ${p.best}` : ''}</p>` : p && p.best ? `<p class="small">✅ Record : <b>${p.best}</b> changements/minute</p>` : ''}
       <div class="body"></div></details>`;
@@ -1215,7 +1270,7 @@ function saveFav() {
 function renderFavs() {
   const favs = load('glab2_favs', []);
   if (!favs.length) { $('#fav-list').innerHTML = '<div class="empty">Aucune grille sauvegardée. Appuyez sur ⭐ sous une grille pour la garder.</div>'; return; }
-  $('#fav-list').innerHTML = favs.map((f, i) => `<div class="fav item"><div class="t"><b>${esc(f.t)}</b><div class="muted small">${GUITARS[f.S.guitar].name} · ${STYLES[f.S.style].name} · ${esc(f.names.filter((v, k, a) => a.indexOf(v) === k).join(' '))}</div></div>
+  $('#fav-list').innerHTML = favs.map((f, i) => `<div class="fav item"><div class="t"><b>${esc(f.t)}</b><div class="muted small">${GUITARS[f.S.guitar].name} · ${esc(ARTISTS[f.S.artist] ? like(f.S.artist) : STYLES[f.S.style].name)} · ${esc(f.names.filter((v, k, a) => a.indexOf(v) === k).join(' '))}</div></div>
     <button class="btn sm" data-o="${i}">Ouvrir</button><button class="btn sec sm" data-x="${i}">🗑</button></div>`).join('');
   $('#fav-list').onclick = e => {
     const o = e.target.closest('[data-o]'), x = e.target.closest('[data-x]');
@@ -1272,8 +1327,8 @@ function renderNextTip() {
   el.onclick = () => doAct(s0.act);
 }
 function doAct(a) {
-  if (a.type === 'method') { S.method = a.method; renderSettings(); goTab('prog'); newSong(); toast(METHODS[a.method].name); }
-  else if (a.type === 'style') { S.style = a.style; S.pattern = 'auto'; renderSettings(); goTab('prog'); newSong(); toast(STYLES[a.style].name); }
+  if (a.type === 'method') { S.method = a.method; S.artist = ''; renderSettings(); goTab('prog'); newSong(); toast(METHODS[a.method].name); }
+  else if (a.type === 'style') { S.style = a.style; S.artist = ''; S.pattern = 'auto'; renderSettings(); goTab('prog'); newSong(); toast(STYLES[a.style].name); }
   else if (a.type === 'level') { S.level = a.level; renderSettings(); renderEarHead(); goTab('prog'); newSong(); toast('Nouveau niveau 🚀'); }
   else if (a.type === 'exo') {
     goTab('exo');
@@ -1320,10 +1375,12 @@ function renderJournal() {
       <div class="chips">${meths.map(k => `<span class="chip ${D.methods[k] ? 'on' : ''}">${D.methods[k] ? '✓ ' : ''}${esc(METHODS[k].name)}</span>`).join('')}</div>
       <h3>Styles (${Object.keys(D.styles).length}/${Object.keys(STYLES).length})</h3>
       <div class="chips">${Object.keys(STYLES).map(k => `<span class="chip ${D.styles[k] ? 'on' : ''}">${D.styles[k] ? '✓ ' : ''}${esc(STYLES[k].name)}</span>`).join('')}</div>
+      <h3>Artistes (${Object.keys(ARTISTS).filter(k => D.artists[k]).length}/${Object.keys(ARTISTS).length})</h3>
+      <div class="chips">${Object.values(ARTISTS).map(a => `<span class="chip ${D.artists[a.id] ? 'on' : ''}">${D.artists[a.id] ? '✓ ' : ''}${esc(a.name)}</span>`).join('')}</div>
     </div>
     ${earRows ? `<div class="card"><h2>👂 Oreille (12 dernières réponses)</h2>${earRows}</div>` : ''}
     <div class="card"><h2>🕘 Dernières grilles jouées</h2>
-      ${D.grids.length ? D.grids.slice(0, 8).map((g, i) => `<div class="fav item"><div class="t"><b>${esc(g.t)}</b><div class="muted small">${new Date(g.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} · ${esc(STYLES[g.style]?.name || '')} · ${esc(g.names.join(' '))}</div></div>${g.prog ? `<button class="btn sm" data-rg="${i}">Rejouer</button>` : ''}</div>`).join('') : '<p class="muted small">Une grille apparaît ici quand vous l\'avez écoutée ou jouée jusqu\'au bout.</p>'}
+      ${D.grids.length ? D.grids.slice(0, 8).map((g, i) => `<div class="fav item"><div class="t"><b>${esc(g.t)}</b><div class="muted small">${new Date(g.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} · ${esc(ARTISTS[g.artist] ? like(g.artist) : STYLES[g.style]?.name || '')} · ${esc(g.names.join(' '))}</div></div>${g.prog ? `<button class="btn sm" data-rg="${i}">Rejouer</button>` : ''}</div>`).join('') : '<p class="muted small">Une grille apparaît ici quand vous l\'avez écoutée ou jouée jusqu\'au bout.</p>'}
     </div>`;
   $('#journal').onclick = e => {
     const sg = e.target.closest('[data-sg]'), rg = e.target.closest('[data-rg]');
