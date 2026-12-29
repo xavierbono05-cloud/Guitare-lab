@@ -31,14 +31,72 @@ export function profileFor(guitar, style, level, q) {
   if (q === '5' && guitar !== 'lespaul') Object.assign(p, { minStr: 2, maxStr: 3, strings: [0,1,2,3], openBonus: Math.max(p.openBonus, 0), fullBonus: 0.4,
     label: 'Power chords (fondamentale + quinte) : le son du rock, du punk et du metal.' });
   if (level === 'deb') { p.maxStretch = 3; }
+  // pouce par-dessus le manche : pas pour débuter, ni sur le manche large d'une guitare classique
+  p.thumb = level !== 'deb' && guitar !== 'nylon';
   return p;
+}
+
+// Trouve comment poser les doigts sur un accord : { fingers:[6], barres:[{ fret, from, to }], thumb }
+// fingers : 1 à 4 (index à auriculaire), 'P' (pouce sur la corde de mi grave), 0 (rien à poser).
+// Renvoie null si l'accord ne peut pas se jouer. Le dessin et la recherche s'appuient tous deux dessus :
+// un barré n'est donc jamais tracé par-dessus une corde qui doit sonner à vide.
+const fgCache = new Map();
+export function fingering(fr) {
+  const key = fr.join();
+  if (!fgCache.has(key)) fgCache.set(key, solve(fr, false) || (fr[0] > 0 ? solve(fr, true) : null));
+  return fgCache.get(key);
+}
+function solve(fr, thumb) {
+  const notes = [];
+  for (let s = thumb ? 1 : 0; s < 6; s++) if (fr[s] > 0) notes.push({ s, f: fr[s] });
+  notes.sort((a, b) => a.f - b.f || a.s - b.s);
+  if (thumb && notes.some(n => n.f < fr[0])) return null; // le pouce reste derrière les autres doigts
+  let best = null, bestCost = Infinity;
+  const used = []; // { d: doigt, f, from, to }
+  const reach = (a, b) => { // écart possible entre deux doigts
+    const lim = b.d - a.d === 1 ? (a.d === 1 || a.f >= 5 ? 2 : 1) : 3;
+    return b.f - a.f <= lim;
+  };
+  const rec = (i, cost) => {
+    if (cost >= bestCost) return;
+    if (i === notes.length) {
+      bestCost = cost;
+      const fingers = [0, 0, 0, 0, 0, 0];
+      for (const u of used) for (let s = u.from; s <= u.to; s++) if (fr[s] === u.f) fingers[s] = u.d;
+      if (thumb) fingers[0] = 'P';
+      best = { fingers, barres: used.filter(u => u.to > u.from).map(u => ({ fret: u.f, from: u.from, to: u.to })), thumb };
+      return;
+    }
+    const last = used[used.length - 1];
+    for (let d = last ? last.d + 1 : 1; d <= 4; d++) {
+      for (let j = i; j < notes.length && notes[j].f === notes[i].f; j++) {
+        const u = { d, f: notes[i].f, from: notes[i].s, to: notes[j].s };
+        if (j > i) {
+          const under = fr.slice(u.from, u.to + 1);
+          // index : barré possible si aucune corde couverte n'est à vide ou plus basse ; annulaire (3 cordes)
+          // ou auriculaire (2 cordes) : petit barré, sauf si la corde voisine côté aigu doit sonner plus bas
+          if (d === 1 ? under.some(f => f >= 0 && f < u.f) : d === 2 || under.length > 6 - d || under.some(f => f !== u.f) || (u.to < 5 && fr[u.to + 1] >= 0 && fr[u.to + 1] < u.f)) continue;
+        }
+        if (!used.every(a => reach(a, u))) continue;
+        let c = cost + (j > i ? 1 : 0) + d * 0.01;
+        // index et majeur sur la même case alors qu'un autre doigt doit passer entre eux, plus haut : main tordue
+        if (last && last.d === 1 && last.f === u.f) {
+          if (fr.slice(last.to + 1, u.from).some(f => f > u.f)) continue;
+          if (notes.some(n => n.f > u.f && n.s < last.from)) c += 1.5;
+        }
+        used.push(u); rec(j + 1, c); used.pop();
+      }
+    }
+  };
+  rec(0, 0);
+  return best;
 }
 
 const cache = new Map();
 
 // Retourne une liste de voicings triés (meilleur d'abord). Chaque voicing : { frets:[6], score, pos }
 export function findVoicings(rootPc, q, prof, limit = 8) {
-  const key = rootPc + '|' + q + '|' + JSON.stringify(prof);
+  const key = rootPc + '|' + q + '|' + limit + '|' + JSON.stringify(prof);
   if (cache.has(key)) return cache.get(key);
   const ch = CHORDS[q];
   const tones = new Set(ch.iv.map(i => mod12(rootPc + i)));
@@ -81,18 +139,11 @@ export function findVoicings(rootPc, q, prof, limit = 8) {
     const minF = fretted.length ? Math.min(...fretted) : 0;
     const maxF = fretted.length ? Math.max(...fretted) : 0;
     if (maxF - minF > prof.maxStretch - 1) return;
-    // doigts : les notes sur la frette la plus basse peuvent être barrées
-    const atMin = fretted.filter(f => f === minF).length;
-    let fingers = fretted.length;
-    let barre = false;
-    if (atMin >= 2 && fretted.length > 4) { fingers = fretted.length - atMin + 1; barre = true; }
-    else if (atMin >= 3) { fingers = fretted.length - atMin + 1; barre = true; }
-    if (fingers > 4) return;
-    // une barre doit couvrir toutes les cordes entre ses extrémités sans note plus basse dessous
-    if (barre) {
-      const bs = played.filter(s => fr[s] === minF);
-      for (let s = bs[0]; s <= bs[bs.length - 1]; s++) if (fr[s] >= 0 && fr[s] < minF) return;
-    }
+    const fg = fingering(fr);
+    if (!fg || (fg.thumb && !prof.thumb)) return;
+    const fingers = new Set(fg.fingers.filter(d => d > 0)).size;
+    const big = fg.barres.find(b => fg.fingers[b.from] === 1 && (b.to - b.from >= 2 || fingers === 4));
+    const barre = !!big;
     // pas de corde à vide si la position est haute (difficile et sonne étrangement)
     const opens = played.filter(s => fr[s] === 0).length;
     if (opens && maxF > 4) return;
@@ -107,9 +158,9 @@ export function findVoicings(rootPc, q, prof, limit = 8) {
     if (barre) {
       score += prof.barrePenalty;
       // note grave jouée hors de la barre, côté basses : extension inconfortable
-      const bs = played.filter(s => fr[s] === minF);
-      if (played.some(s => s < bs[0] && fr[s] > minF)) score += 2.5;
+      if (played.some(s => s < big.from && fr[s] > minF)) score += 2.5;
     }
+    if (fg.thumb) score += 3; // variante proposée, mais jamais avant les formes classiques proches
     score += (maxF - minF) * 0.6;
     score += gaps * 1.5;
     if (!prof.rootBass && bass !== rootPcN) score += 0.8; // renversement : légère pénalité
@@ -118,11 +169,14 @@ export function findVoicings(rootPc, q, prof, limit = 8) {
     if (thirdCount > 1) score += 1.2;
     // la note la plus aiguë : préférer une note caractéristique en haut pour les accords enrichis
     if (fingers === 4) score += 0.5;
-    out.push({ frets: fr, score, pos: minF, avg, barre });
+    out.push({ frets: fr, score, pos: minF, avg, barre, thumb: fg.thumb });
   }
 
   out.sort((a, b) => a.score - b.score);
   const res = out.slice(0, limit);
+  // garder au moins une variante au pouce parmi les autres doigtés proposés
+  const th = out.find(v => v.thumb);
+  if (th && !res.includes(th)) res[res.length - 1] = th;
   cache.set(key, res);
   return res;
 }

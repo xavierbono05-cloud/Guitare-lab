@@ -1,5 +1,5 @@
 import { KEYS, CHORDS, SCALES, mod12, noteName, simplify, enrich, roman, chordPcs, intervalLabel, intervalRole, scaleForChord, TUNING, SHARP, FR } from './theory.js';
-import { profileFor, findVoicings, voiceProgression } from './voicings.js';
+import { profileFor, findVoicings, voiceProgression, fingering } from './voicings.js';
 import { generate, METHODS, methodsFor, hasPhrases } from './harmony.js';
 import { ARTISTS, artistName, artistPatterns, allArtistPatterns } from './artists.js';
 import { patternsFor, PATTERNS, barEvents, renderTabLine, rootPosition } from './rhythm.js';
@@ -204,7 +204,7 @@ function buildSong(prog, keyPc, patternId, voicings) {
       name: c.src && prog.method === 'custom' ? c.src : noteName(root, spellFlat(c.off, q, flat)) + displayQ(q), rn: roman(c.off, q) }));
   }));
   const kept = Array.isArray(voicings) && voicings.length === chords.length && voicings.every(v => v && Array.isArray(v.frets) && v.frets.length === 6);
-  const vs = kept ? voicings : voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
+  const vs = kept ? voicings.map((v, i) => fingering(v.frets) ? v : voiceProgression([chords[i]], q => profileFor(S.guitar, S.style, S.level, q))[0]) : voiceProgression(chords, q => profileFor(S.guitar, S.style, S.level, q));
   chords.forEach((c, i) => c.v = vs[i]);
   const pats = songPatterns(artist);
   let pattern = (patternId && Object.values(PATTERNS).flat().concat(allArtistPatterns).find(p => p.id === patternId)) || (S.pattern !== 'auto' && pats.find(p => p.id === S.pattern));
@@ -468,6 +468,7 @@ function renderDetail() {
     ${subsHtml(c)}
     <h3>Autres doigtés (${esc(prof.label || 'adaptés à votre guitare')})</h3>
     <div class="alts" id="alts">${altHtml}</div>
+    ${[c.v, ...alts].some(v => (fingering(v.frets) || {}).thumb) ? '<p class="muted small"><b>P</b> = pouce : passez-le par-dessus le manche pour jouer la corde de mi grave. Les autres doigts restent libres, sans grand barré.</p>' : ''}
     <h3>Improviser sur cet accord : ${sOpts.length} gamme${sOpts.length > 1 ? 's' : ''} possible${sOpts.length > 1 ? 's' : ''}</h3>
     <div class="sc-chips" id="d-chips">${sOpts.map(o => `<button class="sc-chip ${o.sk === sCur.sk ? 'on' : ''}" data-sk="${o.sk}">${esc(noteName(c.root, toneFlat(c)))} ${esc(o.name)}</button>`).join('')}</div>
     ${scaleInfoHtml(sCur)}
@@ -853,7 +854,7 @@ function sheetSVG() {
   });
   const tab = tabLines.map((l, i) => `<text x="${pad + 20}" y="${tabTop + 40 + i * lh}" xml:space="preserve">${esc(l)}</text>`).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
-    <style>.cd-fr{fill:#94a3b8;font-size:11px;font-weight:700}.cd-x{fill:#94a3b8;font-size:13px}.cd-l{fill:#fff;font-size:8px;font-weight:800}.cd-n{fill:#94a3b8;font-size:8.5px}</style>
+    <style>.cd-fr{fill:#94a3b8;font-size:11px;font-weight:700}.cd-x{fill:#94a3b8;font-size:13px}.cd-p{fill:#facc15;font-size:12px;font-weight:800}.cd-l{fill:#fff;font-size:8px;font-weight:800}.cd-n{fill:#94a3b8;font-size:8.5px}</style>
     <rect width="100%" height="100%" fill="#0b1020"/>
     <text x="${pad}" y="70" fill="#eef2ff" font-size="38" font-weight="800">${esc(s.title)}</text>
     <text x="${pad}" y="112" fill="#38bdf8" font-size="21">${esc(keyLabel(s))} · ${esc(whose(s))} · ${esc(GUITARS[s.guitar].full)}</text>

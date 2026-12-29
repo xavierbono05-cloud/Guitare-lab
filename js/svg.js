@@ -1,5 +1,6 @@
 // Dessins SVG : diagrammes d'accords et manche complet.
 import { TUNING, mod12, intervalLabel, intervalRole, noteName } from './theory.js';
+import { fingering } from './voicings.js';
 
 const ROLE_COL = { R:'#ef4444', '3':'#3b82f6', '5':'#10b981', '7':'#f59e0b', x:'#a855f7' };
 // Couleur de chaque degré de gamme (par intervalle en demi-tons depuis la tonique)
@@ -21,14 +22,13 @@ export function chordDiagram(frets, rootPc, q, opts = {}) {
   else s += `<text x="${sx - 10}" y="${top + 16}" class="cd-fr" text-anchor="end">${base}</text>`;
   for (let i = 0; i <= nF; i++) s += `<line x1="${sx}" y1="${top + i * 24}" x2="${sx + sw * 5}" y2="${top + i * 24}" stroke="#475569" stroke-width="1"/>`;
   for (let st = 0; st < 6; st++) s += `<line x1="${sx + st * sw}" y1="${top}" x2="${sx + st * sw}" y2="${top + nF * 24}" stroke="#94a3b8" stroke-width="${1.6 - st * 0.15}"/>`;
-  // barré
-  const fretted = frets.map((f, i) => [f, i]).filter(([f]) => f > 0);
-  const atMin = fretted.filter(([f]) => f === minF);
-  if (atMin.length >= 2 && fretted.length >= 4) {
-    const a = atMin[0][1], b = atMin[atMin.length - 1][1];
-    const y = top + (minF - base) * 24 + 12;
-    s += `<rect x="${sx + a * sw - 7}" y="${y - 7}" width="${(b - a) * sw + 14}" height="14" rx="7" fill="#334155" opacity=".85"/>`;
+  // barrés et pouce : uniquement ceux que le doigté utilise vraiment
+  const fg = fingering(frets);
+  for (const b of fg ? fg.barres : []) {
+    const y = top + (b.fret - base) * 24 + 12;
+    s += `<rect x="${sx + b.from * sw - 7}" y="${y - 7}" width="${(b.to - b.from) * sw + 14}" height="14" rx="7" fill="#334155" opacity=".85"/>`;
   }
+  if (fg && fg.thumb) s += `<text x="${sx}" y="${top - 8}" class="cd-p" text-anchor="middle">P</text>`;
   frets.forEach((f, st) => {
     const x = sx + st * sw;
     if (f < 0) { s += `<text x="${x}" y="${top - 9}" class="cd-x" text-anchor="middle">×</text>`; return; }

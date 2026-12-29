@@ -83,6 +83,7 @@ select, input[type=number] { width: 100%; background: #0d1426; border: 1px solid
 .cd { width: 100%; max-width: 140px; }
 .cd-fr { fill: var(--mut); font-size: 11px; font-weight: 700; }
 .cd-x { fill: #94a3b8; font-size: 13px; }
+.cd-p { fill: #facc15; font-size: 12px; font-weight: 800; }
 .cd-l { fill: #fff; font-size: 8px; font-weight: 800; }
 .cd-n { fill: #94a3b8; font-size: 8.5px; }
 .tones { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
@@ -239,7 +240,7 @@ code { background: #0d1426; padding: 1px 5px; border-radius: 5px; font-size: .85
   .bar { background: #fff !important; border: 1px solid #999 !important; break-inside: avoid; }
   .ch .s { color: #000; }
   .cd rect[fill="#e2e8f0"] { fill: #000; }
-  .cd-n, .cd-fr, .cd-x { fill: #333 !important; }
+  .cd-n, .cd-fr, .cd-x, .cd-p { fill: #333 !important; }
   .why, .tip { background: #fff !important; color: #000 !important; }
   .tab { border: 1px solid #ccc; }
 }
